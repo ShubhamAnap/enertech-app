@@ -6,6 +6,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 RUN addgroup --system app && adduser --system --ingroup app app
+RUN mkdir -p /app/media-storage && chown app:app /app/media-storage
 COPY requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 COPY alembic.ini ./alembic.ini

@@ -66,7 +66,6 @@ def upgrade() -> None:
                     f"Existing index {name} does not match the expected columns; reconcile it before deploying."
                 )
         elif any(index.get("column_names") == columns for index in existing_indexes):
-            # The legacy Supabase schema uses idx_* names for these same indexes.
             # Reuse an equivalent index instead of creating a redundant copy.
             continue
         else:

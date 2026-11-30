@@ -7,7 +7,6 @@ from sqlalchemy.orm import Session
 
 from app.api.media import MediaAssetPublic, detect_media_payload, upload_media_bytes_to_storage
 from app.core.auth import AdminIdentity, Identity, get_current_identity, require_admin_roles
-from app.core.config import get_settings
 from app.db.session import get_session
 from app.models import AdminAccount, AuditEvent, CustomerRequest, ContactInquiry, CustomerProfile
 from app.schemas.cms import CustomerRequestAdmin, CustomerRequestPublic, CustomerRequestUpdate, QuoteRequestWrite, ServiceRequestWrite, WarrantyRequestWrite, AmcRequestWrite, ContactInquiryCreate, ContactInquiryAdmin, ContactInquiryUpdate
@@ -97,9 +96,6 @@ async def upload_service_request_photo(
     session: Session = Depends(get_session),
 ) -> MediaAssetPublic:
     _require_verified_customer(identity)
-    settings = get_settings()
-    if not settings.supabase_url or not settings.supabase_service_role_key or not settings.supabase_public_media_bucket:
-        raise HTTPException(status_code=503, detail="Photo uploads are unavailable until cloud storage is configured")
     now = datetime.now(timezone.utc)
     recent_uploads = session.scalar(
         select(func.count())

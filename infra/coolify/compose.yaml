@@ -4,13 +4,14 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     restart: unless-stopped
+    volumes:
+      - enertech-media:/app/media-storage
     environment:
       APP_ENV: production
       APP_NAME: EnerTech Customer Platform API
-      SUPABASE_DATABASE_URL: ${SUPABASE_DATABASE_URL:?set Supabase session-pooler URL with sslmode=require}
-      SUPABASE_URL: ${SUPABASE_URL:?set Supabase project URL for CMS asset uploads}
-      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:?set server-only Supabase service role key}
-      SUPABASE_PUBLIC_MEDIA_BUCKET: ${SUPABASE_PUBLIC_MEDIA_BUCKET:-enertech-public}
+      DATABASE_URL: ${DATABASE_URL:?set the private PostgreSQL connection URL for EnerTech in Coolify}
+      MEDIA_STORAGE_PATH: /app/media-storage
+      PUBLIC_API_BASE_URL: ${PUBLIC_API_BASE_URL:?set the public HTTPS API domain}
       API_CORS_ORIGINS: ${API_CORS_ORIGINS:?set the public CMS origin}
       FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:?set Firebase project ID}
       # Runtime-only secret: do not require or pass it to the image build.
@@ -66,3 +67,7 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
+
+volumes:
+  enertech-media:
+    name: enertech-app-media

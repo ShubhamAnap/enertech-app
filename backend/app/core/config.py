@@ -7,10 +7,8 @@ class Settings(BaseSettings):
     app_env: str = "local"
     app_name: str = "EnerTech Customer Platform API"
     database_url: str = ""
-    supabase_database_url: str = ""
-    supabase_url: str = ""
-    supabase_service_role_key: str = ""
-    supabase_public_media_bucket: str = "enertech-public"
+    media_storage_path: str = "./media-storage"
+    public_api_base_url: str = ""
     api_cors_origins: str = ""
     firebase_project_id: str = ""
     firebase_service_account_json: str = ""
@@ -50,7 +48,7 @@ class Settings(BaseSettings):
 
     @property
     def active_database_url(self) -> str:
-        return self.supabase_database_url.strip() or self.database_url.strip()
+        return self.database_url.strip()
 
     @property
     def cors_origins(self) -> list[str]:

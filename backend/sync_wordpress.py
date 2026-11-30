@@ -1,5 +1,5 @@
 """
-Standalone CLI script to migrate Supabase database and sync all WooCommerce products.
+Standalone CLI script to apply database migrations and sync WooCommerce products.
 Run with:
     .venv/Scripts/python backend/sync_wordpress.py
 """
@@ -43,8 +43,7 @@ def run_migration_and_sync():
     db_url = settings.active_database_url
     if not db_url or "127.0.0.1:55432" in db_url:
         print("\n[ERROR] Database is not configured!")
-        print("Please set SUPABASE_DATABASE_URL in backend/.env with your Supabase connection string:")
-        print("  SUPABASE_DATABASE_URL=postgresql://postgres.[ref]:[password]@aws-0-[region].pooler.supabase.com:6543/postgres?sslmode=require\n")
+        print("Please set DATABASE_URL in backend/.env to the EnerTech PostgreSQL connection string.\n")
         return False
 
     print(f"\n[1/3] Connecting to database: {db_url.split('@')[-1] if '@' in db_url else db_url}...")

@@ -33,7 +33,7 @@ $apiUri = $null
 if (-not [Uri]::TryCreate($values["API_BASE_URL"], [UriKind]::Absolute, [ref]$apiUri) -or $apiUri.Scheme -ne "https" -or $apiUri.Host -in @("localhost", "127.0.0.1", "10.0.2.2")) {
     throw "Release APK build stopped: API_BASE_URL must be the HTTPS production or staging API endpoint, not a local development URL."
 }
-$forbidden = @($values.Keys | Where-Object { $_ -match 'SUPABASE|DATABASE_URL|SERVICE_ACCOUNT|WORDPRESS|APPLICATION_PASSWORD' })
+$forbidden = @($values.Keys | Where-Object { $_ -match 'DATABASE_URL|SERVICE_ACCOUNT|WORDPRESS|APPLICATION_PASSWORD' })
 if ($forbidden.Count -gt 0) { throw "Remove server-only values from apps/mobile/.env: $($forbidden -join ', ')." }
 $dartDefines = @($required | ForEach-Object { "--dart-define=$($_)=$($values[$_])" })
 

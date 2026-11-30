@@ -262,7 +262,7 @@ export function ProductPdfOverrideModal({
                 }
               }}
             />
-            {uploading && <span className="label-text-alt">Uploading PDF to Supabase Storage…</span>}
+            {uploading && <span className="label-text-alt">Uploading PDF to server storage…</span>}
           </label>
 
           <div className="modal-action flex-wrap justify-between gap-2">
