@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.auth import AdminIdentity, Identity, delete_firebase_user, get_current_identity, require_admin_roles
+from app.core.auth import AdminIdentity, Identity, delete_firebase_user, firebase_uid_for_email, get_current_identity, require_admin_roles
 from app.db.session import get_session
 from app.api.app_content import _published_legal
 from app.models import AdminAccount, AuditEvent, ContactInquiry, CustomerProfile, CustomerRequest, LegalAcceptance
@@ -144,6 +144,8 @@ def delete_my_account(
             payload["email"] = anonymized_email
         if "mobile_number" in payload:
             payload["mobile_number"] = "Removed"
+        if "location" in payload:
+            payload["location"] = "Removed"
         req.payload = payload
 
     inquiries = list(session.scalars(select(ContactInquiry).where(ContactInquiry.customer_uid == identity.uid)))
@@ -214,3 +216,72 @@ def list_customers(
         )
     rows = session.scalars(statement.order_by(CustomerProfile.updated_at.desc()).limit(limit).offset(offset))
     return [_public(profile) for profile in rows]
+
+
+@router.post("/admin/customers", response_model=CustomerProfilePublic, status_code=201)
+def create_customer_profile(
+    body: CustomerProfileWrite,
+    session: Session = Depends(get_session),
+    admin: AdminIdentity = Depends(require_admin_roles("admin", "super_admin")),
+) -> CustomerProfilePublic:
+    """Create a CMS profile only for a Firebase account that already exists."""
+    values = body.model_dump(mode="json")
+    uid = firebase_uid_for_email(str(values["email"]))
+    if uid is None:
+        raise HTTPException(status_code=404, detail="No Firebase account exists for this email. The customer must sign up first.")
+    existing = session.scalar(select(CustomerProfile).where(CustomerProfile.firebase_uid == uid))
+    if existing is not None:
+        raise HTTPException(status_code=409, detail="This Firebase account already has a customer profile.")
+    profile = CustomerProfile(firebase_uid=uid, **values)
+    session.add(profile)
+    session.add(AuditEvent(
+        actor_uid=admin.uid, action="customer_profile.created", entity_type="customer_profile",
+        entity_id=uid, change_summary={"source": "cms", "customer_type": values["customer_type"]},
+    ))
+    session.commit()
+    session.refresh(profile)
+    return _public(profile)
+
+
+@router.patch("/admin/customers/{profile_id}", response_model=CustomerProfilePublic)
+def update_customer_profile(
+    profile_id: UUID,
+    body: CustomerProfileWrite,
+    session: Session = Depends(get_session),
+    admin: AdminIdentity = Depends(require_admin_roles("admin", "super_admin")),
+) -> CustomerProfilePublic:
+    profile = session.get(CustomerProfile, profile_id)
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Customer profile not found")
+    values = body.model_dump(mode="json")
+    if str(values["email"]).lower() != profile.email.lower():
+        raise HTTPException(status_code=422, detail="A customer profile email cannot be changed in the CMS.")
+    changed = [key for key, value in values.items() if getattr(profile, key) != value]
+    for key, value in values.items():
+        setattr(profile, key, value)
+    profile.updated_at = datetime.now(timezone.utc)
+    session.add(AuditEvent(
+        actor_uid=admin.uid, action="customer_profile.updated", entity_type="customer_profile",
+        entity_id=profile.firebase_uid, change_summary={"changed_fields": changed},
+    ))
+    session.commit()
+    session.refresh(profile)
+    return _public(profile)
+
+
+@router.delete("/admin/customers/{profile_id}", status_code=204)
+def delete_customer_profile(
+    profile_id: UUID,
+    session: Session = Depends(get_session),
+    admin: AdminIdentity = Depends(require_admin_roles("admin", "super_admin")),
+) -> None:
+    profile = session.get(CustomerProfile, profile_id)
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Customer profile not found")
+    uid = profile.firebase_uid
+    session.delete(profile)
+    session.add(AuditEvent(
+        actor_uid=admin.uid, action="customer_profile.deleted", entity_type="customer_profile",
+        entity_id=uid, change_summary={"login_preserved": True, "request_history_preserved": True},
+    ))
+    session.commit()

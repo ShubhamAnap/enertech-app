@@ -84,8 +84,8 @@ class CustomerRequestsRepository {
     final contentType = lower.endsWith('.png')
         ? 'image/png'
         : lower.endsWith('.webp')
-            ? 'image/webp'
-            : 'image/jpeg';
+        ? 'image/webp'
+        : 'image/jpeg';
     final boundary = 'enertechBoundary${DateTime.now().microsecondsSinceEpoch}';
     final header = utf8.encode(
       '--$boundary\r\n'
@@ -95,7 +95,8 @@ class CustomerRequestsRepository {
     final footer = utf8.encode('\r\n--$boundary--\r\n');
     final totalLength = header.length + bytes.length + footer.length;
 
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 10);
     try {
       final request = await client
           .postUrl(uri)
@@ -188,29 +189,73 @@ class CustomerRequestsRepository {
     required String name,
     required String email,
     required String mobile,
+    required String productType,
+    required String productModel,
     required String serial,
     required String purchaseDate,
+    String? installationDate,
+    required String location,
+    String message = '',
+    String comments = '',
+    required List<String> attachments,
+    required bool termsAccepted,
   }) async {
-    final value = await _request('POST', '/requests/warranty', body: {
-      'customer_name': name,
-      'email': email,
-      'mobile_number': mobile,
-      'serial_number': serial,
-      'purchase_date': purchaseDate,
-    });
+    final value = await _request(
+      'POST',
+      '/requests/warranty',
+      body: {
+        'customer_name': name,
+        'email': email,
+        'mobile_number': mobile,
+        'product_type': productType,
+        'product_model': productModel,
+        'serial_number': serial,
+        'purchase_date': purchaseDate,
+        'installation_date': installationDate,
+        'location': location,
+        'message': message,
+        'comments': comments,
+        'attachments': attachments,
+        'terms_accepted': termsAccepted,
+      },
+    );
     return CustomerRequestRecord.fromJson(value as Map<String, dynamic>);
   }
 
   Future<CustomerRequestRecord> submitAmc({
+    required String name,
+    required String email,
+    required String mobile,
+    required String productType,
+    required String productModel,
     required String serial,
     required String location,
     required String purchaseDate,
+    String? installationDate,
+    String message = '',
+    String comments = '',
+    List<String> attachments = const [],
+    required bool termsAccepted,
   }) async {
-    final value = await _request('POST', '/requests/amc', body: {
-      'serial_number': serial,
-      'location': location,
-      'purchase_date': purchaseDate,
-    });
+    final value = await _request(
+      'POST',
+      '/requests/amc',
+      body: {
+        'customer_name': name,
+        'email': email,
+        'mobile_number': mobile,
+        'product_type': productType,
+        'product_model': productModel,
+        'serial_number': serial,
+        'location': location,
+        'purchase_date': purchaseDate,
+        'installation_date': installationDate,
+        'message': message,
+        'comments': comments,
+        'attachments': attachments,
+        'terms_accepted': termsAccepted,
+      },
+    );
     return CustomerRequestRecord.fromJson(value as Map<String, dynamic>);
   }
 
@@ -260,7 +305,8 @@ class CustomerRequestsRepository {
         ? base
         : base.replace(path: '${base.path}/');
     final uri = root.resolve(path.startsWith('/') ? path.substring(1) : path);
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 10);
     try {
       final request =
           await (method == 'POST' ? client.postUrl(uri) : client.getUrl(uri))

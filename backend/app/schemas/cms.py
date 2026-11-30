@@ -405,8 +405,39 @@ class WarrantyRequestWrite(BaseModel):
     customer_name: str = Field(min_length=2, max_length=180)
     email: str = Field(min_length=3, max_length=254)
     mobile_number: str = Field(min_length=7, max_length=30)
-    purchase_date: date
+    product_type: str = Field(min_length=2, max_length=180)
+    product_model: str = Field(min_length=2, max_length=180)
     serial_number: str = Field(min_length=1, max_length=120)
+    purchase_date: date
+    installation_date: date | None = None
+    location: str = Field(min_length=5, max_length=1000)
+    message: str = Field(default="", max_length=4000)
+    comments: str = Field(default="", max_length=4000)
+    attachments: list[HttpUrl] = Field(min_length=1, max_length=5)
+    terms_accepted: bool
+
+    @field_validator("customer_name", "product_type", "product_model", "serial_number", "location", mode="before")
+    @classmethod
+    def required_text_must_not_be_blank(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            raise ValueError("This field is required")
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("email")
+    @classmethod
+    def valid_email(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", normalized):
+            raise ValueError("Enter a valid email address")
+        return normalized
+
+    @field_validator("mobile_number")
+    @classmethod
+    def valid_mobile_number(cls, value: str) -> str:
+        normalized = value.strip()
+        if not re.fullmatch(r"\+?[0-9\s()-]{7,30}", normalized):
+            raise ValueError("Enter a valid mobile number")
+        return normalized
 
     @field_validator("purchase_date")
     @classmethod
@@ -415,18 +446,23 @@ class WarrantyRequestWrite(BaseModel):
             raise ValueError("Purchase date cannot be in the future")
         return value
 
-
-class AmcRequestWrite(BaseModel):
-    serial_number: str = Field(min_length=1, max_length=120)
-    location: str = Field(min_length=2, max_length=500)
-    purchase_date: date
-
-    @field_validator("purchase_date")
+    @field_validator("installation_date")
     @classmethod
-    def purchase_date_not_future(cls, value: date) -> date:
-        if value > date.today():
-            raise ValueError("Purchase date cannot be in the future")
+    def installation_date_not_future(cls, value: date | None) -> date | None:
+        if value is not None and value > date.today():
+            raise ValueError("Installation date cannot be in the future")
         return value
+
+    @field_validator("terms_accepted")
+    @classmethod
+    def must_accept_terms(cls, value: bool) -> bool:
+        if not value:
+            raise ValueError("Confirm the details and accept the terms")
+        return value
+
+
+class AmcRequestWrite(WarrantyRequestWrite):
+    attachments: list[HttpUrl] = Field(default_factory=list, max_length=5)
 
 
 class CustomerRequestPublic(BaseModel):

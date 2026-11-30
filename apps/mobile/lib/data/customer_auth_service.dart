@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
+import 'push_notification_service.dart';
+
 class CustomerAuthService {
   static Future<void>? _googleInitialization;
 
@@ -12,9 +14,7 @@ class CustomerAuthService {
     const compiledClientId = String.fromEnvironment('GOOGLE_SERVER_CLIENT_ID');
     final clientId = compiledClientId.trim().isNotEmpty
         ? compiledClientId.trim()
-        : (dotenv.isInitialized
-                  ? dotenv.env['GOOGLE_SERVER_CLIENT_ID']
-                  : null)
+        : (dotenv.isInitialized ? dotenv.env['GOOGLE_SERVER_CLIENT_ID'] : null)
               ?.trim();
     if (clientId == null || clientId.isEmpty) {
       throw FirebaseAuthException(
@@ -64,6 +64,9 @@ class CustomerAuthService {
   }
 
   Future<void> signOut() async {
+    try {
+      await PushNotificationService.instance.unregisterFromServer();
+    } catch (_) {}
     try {
       await FirebaseAuth.instance.signOut();
     } catch (_) {}

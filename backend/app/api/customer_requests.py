@@ -163,6 +163,8 @@ def submit_amc_request(
     identity: Identity = Depends(get_current_identity),
     session: Session = Depends(get_session),
 ) -> CustomerRequestPublic:
+    if body.email.strip().lower() != (identity.email or "").strip().lower():
+        raise HTTPException(status_code=422, detail="Use the email address of your signed-in account")
     return _create("amc", body.model_dump(mode="json"), identity, session)
 
 

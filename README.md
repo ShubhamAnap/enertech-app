@@ -1,13 +1,13 @@
 # EnerTech Customer Platform
 
-The workspace contains a Flutter customer app, a Next.js CMS, and one FastAPI service. Both clients use the API; only the API connects to PostgreSQL/Supabase. Product and app-content updates are staged in the CMS and become visible in the app after publication.
+The workspace contains a Flutter customer app, a Next.js CMS, and one FastAPI service. Both clients use the API; the API connects to the private PostgreSQL database and writes uploads to a persistent Coolify volume. Firebase Authentication remains the sign-in provider. Product and app-content updates are staged in the CMS and become visible in the app after publication.
 
 ## Built in this workspace
 
 - `apps/mobile/`: Android customer app with published catalogue and product detail reads, Firebase email/password registration/sign-in/reset, quote enquiry submission, service request submission, request tracking, CMS-managed home/contact/brand/chat settings, and an allowlisted hosted-chat web view.
 - `apps/admin/`: responsive Firebase-authenticated CMS with product and category draft/publish workflows, homepage/contact/brand/chat editors, WordPress product preview/import as drafts, and administrator request triage/status updates.
 - `backend/`: FastAPI, SQLAlchemy, Alembic, Firebase Admin token and role checks, published-only app/catalogue reads, CMS CRUD, audit events, WordPress REST integration, and customer-owned request APIs.
-- `infra/coolify/compose.yaml`: deployment-ready API and CMS services for Coolify, using Supabase as the external database.
+- `infra/coolify/compose.yaml`: API and CMS services for Coolify, connected to the private VPS PostgreSQL resource and persistent media volume.
 - Supplied reference screenshots are saved in the adjacent source/reference pack. Screenshots are design references only, not EnerTech product or company data.
 
 ## Local development
@@ -28,10 +28,10 @@ With no Firebase project, the CMS sign-in page and customer account screen expla
 
 ## External setup still required
 
-- Create Supabase and Firebase projects, set production secrets, and authorize at least one admin Firebase UID.
+- Configure Firebase, set production secrets, and authorize at least one admin Firebase UID.
 - Supply the exact WordPress URL, whether products are WooCommerce or a custom post type, REST route, field mappings, and read-only credentials.
 - Supply the chatbot embed snippet or hosted-widget URL and its trusted host. The API accepts only an HTTPS embed URL from `CHAT_ALLOWED_HOSTS`; it never stores or runs raw script text.
 - Supply an approved EnerTech logo asset/URL. No standalone logo file was present in the supplied workspace.
 - Confirm company service/quote policies, data retention/privacy text, release signing, domain/TLS, and backup/restore ownership before a production launch.
 
-See `docs/STATUS.md` and `docs/MASTER_AUDIT_PLAN.md` for implemented scope and remaining work. GitHub `main` currently points to `d4ae140`; this checkout contains additional local commits and uncommitted audit changes that must be reconciled before publishing. Live Coolify use and a production APK still require the external Firebase, Supabase, domain, and signing configuration described in `docs/DEPLOYMENT.md`.
+See `docs/STATUS.md` and `docs/MASTER_AUDIT_PLAN.md` for implemented scope and remaining work. Live Coolify use and a production APK still require the Firebase, domain, server secrets, backup, and signing configuration described in `docs/DEPLOYMENT.md`.

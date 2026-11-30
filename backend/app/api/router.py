@@ -11,6 +11,7 @@ from app.api.customer_profiles import router as customer_profiles_router
 from app.api.knowledge import router as knowledge_router
 from app.api.media import public_router as public_media_router
 from app.api.media import router as media_router
+from app.api.notifications import router as notifications_router
 from app.api.app_content import router as app_content_router
 from app.api.wordpress import router as wordpress_router
 from app.core.auth import AdminIdentity, get_current_admin
@@ -32,6 +33,7 @@ router.include_router(customer_requests_router)
 router.include_router(customer_profiles_router)
 router.include_router(knowledge_router)
 router.include_router(media_router)
+router.include_router(notifications_router)
 router.include_router(public_media_router)
 router.include_router(app_content_router)
 router.include_router(wordpress_router)

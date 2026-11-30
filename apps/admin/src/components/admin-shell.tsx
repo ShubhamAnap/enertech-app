@@ -3,11 +3,11 @@
 import { signOut, type User } from "firebase/auth";
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { api, uploadMedia, type AdminAccount, type AuditEvent, type CatalogueSummary, type Category, type CategoryCatalogue, type ContactInquiry, type ContentEnvelope, type CustomerProfile, type CustomerRequest, type KnowledgeArticle, type Product } from "@/lib/api";
+import { api, uploadMedia, type AdminAccount, type AuditEvent, type CatalogueSummary, type Category, type CategoryCatalogue, type ContactInquiry, type ContentEnvelope, type CustomerProfile, type CustomerRequest, type KnowledgeArticle, type NotificationCampaign, type NotificationRecipient, type NotificationRecipientsPage, type Product } from "@/lib/api";
 import { getFirebaseAuth } from "@/lib/firebase";
 import { AssignProductsModal, CollectionCataloguePdfModal, CreateCollectionModal, ProductCategoryOverrideModal, ProductPdfOverrideModal } from "./catalogue-modals";
 
-type Section = "overview" | "products" | "categories" | "app_content" | "wordpress" | "service" | "quotes" | "warranty" | "amc" | "contact_inquiries" | "knowledge" | "customers" | "admins" | "audit";
+type Section = "overview" | "products" | "categories" | "app_content" | "wordpress" | "service" | "quotes" | "warranty" | "amc" | "contact_inquiries" | "knowledge" | "customers" | "notifications" | "admins" | "audit";
 type AppContentTab = "home" | "contacts" | "solution_finder" | "chat" | "brand" | "privacy_policy" | "terms";
 type WordPressStatus = { configured: boolean; authenticated: boolean; documents_configured: boolean; site: string | null; products_path: string | null; categories_path: string | null; store_api_path: string | null; message: string };
 type WordPressSyncSummary = {
@@ -29,7 +29,7 @@ type WordPressSyncSummary = {
   documents_linked?: number;
   message?: string;
 };
-const sectionNames: Record<Section, string> = { overview: "Overview", products: "Products", categories: "Collections", app_content: "App Content", wordpress: "WordPress Sync", service: "Service requests", quotes: "Quote enquiries", warranty: "Warranty registrations", amc: "AMC requests", contact_inquiries: "Contact enquiries", knowledge: "FAQs & knowledge", customers: "Customers", admins: "Admin access", audit: "Audit history" };
+const sectionNames: Record<Section, string> = { overview: "Overview", products: "Products", categories: "Collections", app_content: "App Content", wordpress: "WordPress Sync", service: "Service requests", quotes: "Quote enquiries", warranty: "Warranty registrations", amc: "AMC requests", contact_inquiries: "Contact enquiries", knowledge: "FAQs & knowledge", customers: "Customers", notifications: "Notifications", admins: "Admin access", audit: "Audit history" };
 const appContentTabs: { key: AppContentTab; title: string }[] = [
   { key: "home", title: "Home screen" },
   { key: "contacts", title: "Contacts & support" },
@@ -41,6 +41,7 @@ const appContentTabs: { key: AppContentTab; title: string }[] = [
 ];
 const emptyProduct = { category_id: "", category_ids: [] as string[], slug: "", name: "", model_code: "", summary: "", description: "", applications: [] as string[], features: [] as string[], specifications: {} as Record<string, unknown>, image_url: null as string | null, gallery_images: [] as string[], price_minor: null as number | null, currency_code: "INR", currency_minor_unit: 2, stock_status: "unknown" as Product["stock_status"], stock_quantity: null as number | null, documents: [] as Product["documents"], source_reference: "", wordpress_source_id: null as string | null, wordpress_source_url: null as string | null };
 const emptyKnowledge = { slug: "", title: "", category: "General", answer: "", image_urls: [] as string[], video_urls: [] as string[], source_reference: "", sort_order: 0 };
+const emptyCustomerProfile = { customer_type: "end_user" as CustomerProfile["customer_type"], name: "", mobile_number: "", email: "", location: "", company_name: "", gst_number: "" };
 
 function textValue(value: unknown): string { return value == null ? "" : typeof value === "string" ? value : JSON.stringify(value, null, 2); }
 function humanize(key: string): string { return key.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase()); }
@@ -144,6 +145,10 @@ export default function AdminShell({ user, role }: { user: User; role: string })
   const [productCategoryTarget, setProductCategoryTarget] = useState<Product | null>(null);
   const [knowledgeArticles, setKnowledgeArticles] = useState<KnowledgeArticle[]>([]);
   const [customerProfiles, setCustomerProfiles] = useState<CustomerProfile[]>([]);
+  const [customerForm, setCustomerForm] = useState(emptyCustomerProfile);
+  const [editingCustomerId, setEditingCustomerId] = useState<string | null>(null);
+  const [showCustomerForm, setShowCustomerForm] = useState(false);
+  const [savingCustomer, setSavingCustomer] = useState(false);
   const [adminAccounts, setAdminAccounts] = useState<AdminAccount[]>([]);
   const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
   const [auditQuery, setAuditQuery] = useState("");
@@ -179,6 +184,16 @@ export default function AdminShell({ user, role }: { user: User; role: string })
   const [inquiryStatusFilter, setInquiryStatusFilter] = useState("all");
   const [inquiryQuery, setInquiryQuery] = useState("");
   const [inquiryHasMore, setInquiryHasMore] = useState(false);
+  const [notificationRecipients, setNotificationRecipients] = useState<NotificationRecipient[]>([]);
+  const [notificationRecipientsHasMore, setNotificationRecipientsHasMore] = useState(false);
+  const [notificationRecipientQuery, setNotificationRecipientQuery] = useState("");
+  const [selectedNotificationCustomers, setSelectedNotificationCustomers] = useState<Set<string>>(new Set());
+  const [notificationAudience, setNotificationAudience] = useState<"all" | "selected">("selected");
+  const [notificationTitle, setNotificationTitle] = useState("");
+  const [notificationBody, setNotificationBody] = useState("");
+  const [notificationScreen, setNotificationScreen] = useState("home");
+  const [notificationCampaigns, setNotificationCampaigns] = useState<NotificationCampaign[]>([]);
+  const [sendingNotification, setSendingNotification] = useState(false);
   const catalogueRequestId = useRef(0);
   const title = sectionNames[section];
   const wpSyncReady = Boolean(wpConnection?.configured && (wpConnection.authenticated || wpConnection.store_api_path));
@@ -313,6 +328,20 @@ export default function AdminShell({ user, role }: { user: User; role: string })
     finally { setLoading(false); }
   }, [query, user]);
 
+  const loadNotificationRecipients = useCallback(async (offset = 0, append = false) => {
+    try {
+      const params = new URLSearchParams({ q: notificationRecipientQuery.trim(), limit: "100", offset: String(offset) });
+      const page = await api<NotificationRecipientsPage>(user, `/admin/notifications/recipients?${params.toString()}`);
+      setNotificationRecipients((current) => append ? [...current, ...page.items] : page.items);
+      setNotificationRecipientsHasMore(page.has_more);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not load notification recipients."); }
+  }, [notificationRecipientQuery, user]);
+
+  const loadNotificationCampaigns = useCallback(async () => {
+    try { setNotificationCampaigns(await api<NotificationCampaign[]>(user, "/admin/notifications/campaigns?limit=50")); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Could not load notification history."); }
+  }, [user]);
+
   const loadAdmins = useCallback(async () => {
     setLoading(true); setError("");
     try { setAdminAccounts(await api<AdminAccount[]>(user, "/admin/accounts")); }
@@ -379,6 +408,15 @@ export default function AdminShell({ user, role }: { user: User; role: string })
     return () => window.clearTimeout(timer);
   }, [section, loadAdmins]);
   useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (section === "notifications") {
+        void loadNotificationRecipients();
+        void loadNotificationCampaigns();
+      }
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [section, loadNotificationRecipients, loadNotificationCampaigns]);
+  useEffect(() => {
     const timer = window.setTimeout(() => { if (section === "audit") void loadAudit(); }, 0);
     return () => window.clearTimeout(timer);
   }, [section, loadAudit]);
@@ -425,6 +463,45 @@ export default function AdminShell({ user, role }: { user: User; role: string })
     const matchesRole = customerRoleFilter === "all" || c.customer_type === customerRoleFilter;
     return matchesRole && matchesQuery;
   });
+
+  function openCustomerForm(profile?: CustomerProfile) {
+    setEditingCustomerId(profile?.id ?? null);
+    setCustomerForm(profile ? {
+      customer_type: profile.customer_type,
+      name: profile.name,
+      mobile_number: profile.mobile_number,
+      email: profile.email,
+      location: profile.location,
+      company_name: profile.company_name ?? "",
+      gst_number: profile.gst_number ?? "",
+    } : emptyCustomerProfile);
+    setError("");
+    setShowCustomerForm(true);
+  }
+
+  async function saveCustomerProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(""); setNotice(""); setSavingCustomer(true);
+    try {
+      const payload = { ...customerForm, name: customerForm.name.trim(), email: customerForm.email.trim().toLowerCase(), mobile_number: customerForm.mobile_number.trim(), location: customerForm.location.trim(), company_name: customerForm.company_name.trim() || null, gst_number: customerForm.gst_number.trim().toUpperCase() || null };
+      await api<CustomerProfile>(user, editingCustomerId ? `/admin/customers/${editingCustomerId}` : "/admin/customers", { method: editingCustomerId ? "PATCH" : "POST", body: JSON.stringify(payload) });
+      setShowCustomerForm(false);
+      setNotice(editingCustomerId ? "Customer profile updated." : "Customer profile created for the existing Firebase account.");
+      await Promise.all([loadCustomers(), loadSummary()]);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not save this customer profile.");
+    } finally { setSavingCustomer(false); }
+  }
+
+  async function deleteCustomerProfile(profile: CustomerProfile) {
+    if (!window.confirm(`Delete ${profile.name}'s CMS profile? Their Firebase login and request history will remain.`)) return;
+    setError(""); setNotice("");
+    try {
+      await api<void>(user, `/admin/customers/${profile.id}`, { method: "DELETE" });
+      setNotice("Customer profile deleted. Firebase login and request history were preserved.");
+      await Promise.all([loadCustomers(), loadSummary()]);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not delete this customer profile."); }
+  }
 
   async function deleteProductItem(id: string, name: string) {
     if (!window.confirm(`Are you sure you want to delete "${name}"? This action cannot be undone.`)) return;
@@ -585,6 +662,41 @@ export default function AdminShell({ user, role }: { user: User; role: string })
       await api(user, `/admin/requests/${record.id}`, { method: "PATCH", body: JSON.stringify({ status: nextStatus, assigned_to: assignedTo || null, resolution_note: requestNotes[record.id] ?? record.resolution_note ?? "" }) });
       setNotice("Request update saved. The customer can see the latest status in the app."); await loadRequests(record.kind);
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not update request."); }
+  }
+
+  function toggleNotificationCustomer(firebaseUid: string) {
+    setSelectedNotificationCustomers((current) => {
+      const next = new Set(current);
+      if (next.has(firebaseUid)) next.delete(firebaseUid); else next.add(firebaseUid);
+      return next;
+    });
+  }
+
+  async function sendNotification() {
+    if (notificationAudience === "selected" && selectedNotificationCustomers.size === 0) {
+      setError("Choose at least one customer who has notifications enabled.");
+      return;
+    }
+    if (notificationAudience === "all" && !window.confirm("Send this notification to every customer device that has opted in? This sends immediately.")) return;
+    if (notificationAudience === "selected" && !window.confirm(`Send this notification to ${selectedNotificationCustomers.size} selected customer(s) now?`)) return;
+    setError(""); setNotice(""); setSendingNotification(true);
+    try {
+      const result = await api<NotificationCampaign>(user, "/admin/notifications/send", {
+        method: "POST",
+        body: JSON.stringify({
+          title: notificationTitle.trim(),
+          body: notificationBody.trim(),
+          audience: notificationAudience,
+          customer_uids: notificationAudience === "selected" ? [...selectedNotificationCustomers] : [],
+          screen: notificationScreen,
+        }),
+      });
+      setNotice(`Notification ${result.status}: delivered to ${result.delivered_count} of ${result.device_count} device(s).`);
+      setNotificationCampaigns((current) => [result, ...current.filter((campaign) => campaign.id !== result.id)].slice(0, 50));
+      setNotificationTitle(""); setNotificationBody(""); setSelectedNotificationCustomers(new Set());
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not send the notification.");
+    } finally { setSendingNotification(false); }
   }
 
   async function updateContactInquiry(record: ContactInquiry) {
@@ -833,6 +945,11 @@ export default function AdminShell({ user, role }: { user: User; role: string })
                   <AdminIcon name="solution" /><span>FAQs &amp; Knowledge</span>
                 </button>
               </li>
+              {(role === "admin" || role === "super_admin") && <li>
+                <button className={section === "notifications" ? "active" : ""} onClick={() => { setSection("notifications"); setMenuOpen(false); }}>
+                  <AdminIcon name="inquiry" /><span>Notifications</span>
+                </button>
+              </li>}
             </ul>
 
             {(role === "super_admin" || role === "admin") && (
@@ -1667,14 +1784,18 @@ export default function AdminShell({ user, role }: { user: User; role: string })
                   <div>
                     <div className="breadcrumbs text-xs text-base-content/60">Collections / <strong>Customers</strong></div>
                     <h1 className="text-2xl font-bold tracking-tight">Customer Directory</h1>
-                    <p className="text-sm text-base-content/65">Customer profile and business details supplied during account registration.</p>
+                    <p className="text-sm text-base-content/65">Manage customer profiles. New profiles must belong to an existing Firebase account.</p>
                   </div>
-                  <button className="btn btn-sm btn-outline" onClick={() => void loadCustomers()}>Refresh</button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="badge badge-ghost">{filteredCustomers.length} shown</span>
+                    <button className="btn btn-sm btn-outline" onClick={() => void loadCustomers()}>Refresh</button>
+                    <button className="btn btn-sm btn-primary" onClick={() => openCustomerForm()}>＋ Add customer</button>
+                  </div>
                 </div>
 
                 <article className="card panel table-panel border border-base-200 rounded-xl overflow-hidden">
                   {/* Role Filter Tabs */}
-                  <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 border-b border-base-200 bg-base-100">
+                  <div className="flex flex-wrap items-center justify-between gap-3 p-4 border-b border-base-200 bg-base-100">
                     <div className="flex flex-wrap items-center gap-1.5">
                       {[
                         ["all", "All"],
@@ -1693,7 +1814,7 @@ export default function AdminShell({ user, role }: { user: User; role: string })
                       ))}
                     </div>
 
-                    <label className="input input-bordered input-sm flex w-full min-w-0 items-center gap-2 rounded-lg sm:w-80">
+                    <label className="input input-bordered input-sm flex w-full min-w-0 items-center gap-2 rounded-lg sm:w-96">
                       <span aria-hidden="true" className="text-base-content/40">⌕</span>
                       <input
                         className="min-w-0 flex-1"
@@ -1716,6 +1837,7 @@ export default function AdminShell({ user, role }: { user: User; role: string })
                           <th>GSTIN</th>
                           <th>Contact Details</th>
                           <th>Location</th>
+                          <th className="text-right">Actions</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-base-200">
@@ -1768,6 +1890,12 @@ export default function AdminShell({ user, role }: { user: User; role: string })
                               <td>
                                 <span className="text-xs text-base-content/75 capitalize">{profile.location}</span>
                               </td>
+                              <td>
+                                <div className="flex justify-end gap-1">
+                                  <button className="btn btn-ghost btn-xs" aria-label={`Edit ${profile.name}`} onClick={() => openCustomerForm(profile)}>Edit</button>
+                                  <button className="btn btn-ghost btn-xs text-error" aria-label={`Delete ${profile.name} profile`} onClick={() => void deleteCustomerProfile(profile)}>Delete</button>
+                                </div>
+                              </td>
                             </tr>
                           );
                         })}
@@ -1814,7 +1942,7 @@ export default function AdminShell({ user, role }: { user: User; role: string })
                     </label>
                   </div>
                 </div>
-                <div className="grid gap-3">
+                <div className="grid gap-4">
                   {loading && customerRequests.length === 0 ? (
                     <div className="card panel empty-state"><span className="loading loading-spinner text-primary" /></div>
                   ) : customerRequests.length === 0 ? (
@@ -1838,15 +1966,49 @@ export default function AdminShell({ user, role }: { user: User; role: string })
                               {record.customer_location && <span>{record.customer_location}</span>}
                               {!record.customer_phone && <span>{record.customer_email}</span>}
                             </div>
-                            {(record.kind === "warranty" || record.kind === "amc") && <div><p>Serial number: {String(record.payload.serial_number ?? "")}</p><p>Date of purchase: {String(record.payload.purchase_date ?? "")}</p>{record.kind === "warranty" ? <><p>Customer: {String(record.payload.customer_name ?? "")}</p><p>Email: {String(record.payload.email ?? "")}</p><p>Mobile: {String(record.payload.mobile_number ?? "")}</p></> : <p>Location: {String(record.payload.location ?? "")}</p>}</div>}
+                            {(record.kind === "warranty" || record.kind === "amc") && (
+                              <>
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                  {[
+                                    ["Customer", record.payload.customer_name],
+                                    ["Email", record.payload.email],
+                                    ["Phone", record.payload.mobile_number],
+                                    ["Product type", record.payload.product_type],
+                                    ["Model / product", record.payload.product_model],
+                                    ["Serial number", record.payload.serial_number],
+                                    ["Date of purchase", record.payload.purchase_date],
+                                    ["Installation date", record.payload.installation_date],
+                                    ["Installed at", record.payload.location],
+                                    ["Details confirmed", record.payload.terms_accepted === true ? "Yes" : record.payload.terms_accepted === false ? "No" : "Not recorded"],
+                                  ].map(([label, value]) => (
+                                    <div key={String(label)} className="rounded-box border border-base-200 bg-base-100 px-3 py-2">
+                                      <span className="text-xs font-medium uppercase tracking-wide text-base-content/60">{String(label)}</span>
+                                      <p className="mt-1 break-words text-sm text-base-content">{String(value ?? "Not provided")}</p>
+                                    </div>
+                                  ))}
+                                </div>
+                                {record.payload.message && (
+                                  <div className="mt-3 rounded-box bg-base-200/60 p-3">
+                                    <strong className="text-xs uppercase tracking-wide text-base-content/60">Message</strong>
+                                    <p className="mt-1 whitespace-pre-wrap">{String(record.payload.message)}</p>
+                                  </div>
+                                )}
+                                {record.payload.comments && (
+                                  <div className="mt-3 rounded-box bg-base-200/60 p-3">
+                                    <strong className="text-xs uppercase tracking-wide text-base-content/60">Comments / additional information</strong>
+                                    <p className="mt-1 whitespace-pre-wrap">{String(record.payload.comments)}</p>
+                                  </div>
+                                )}
+                              </>
+                            )}
                             {record.kind !== "warranty" && record.kind !== "amc" && <strong className="text-base-content">{record.kind === "service" ? "Problem Description" : "Equipment or Load"}</strong>}
                             {record.kind !== "warranty" && record.kind !== "amc" && <p className="whitespace-pre-wrap">{String(record.payload.description ?? record.payload.equipment_or_load ?? "")}</p>}
                             {record.kind !== "warranty" && record.kind !== "amc" && <p className="mt-2">Location: {String(record.payload.service_location ?? record.payload.project_location ?? "Not provided")}</p>}
                             <p>Reference: {record.id.slice(0, 8).toUpperCase()}</p>
-                            {record.kind === "service" && Array.isArray(record.payload.attachments) && record.payload.attachments.length > 0 && (
+                            {(["service", "warranty", "amc"].includes(record.kind)) && Array.isArray(record.payload.attachments) && record.payload.attachments.length > 0 && (
                               <div className="mt-3">
                                 <strong className="mb-1.5 block text-xs uppercase tracking-wider text-base-content/60">
-                                  Attached Customer Photos ({record.payload.attachments.length})
+                                  {record.kind === "service" ? "Attached Customer Photos" : "Product Photos"} ({record.payload.attachments.length})
                                 </strong>
                                 <div className="flex flex-wrap gap-2">
                                   {record.payload.attachments
@@ -1983,6 +2145,131 @@ export default function AdminShell({ user, role }: { user: User; role: string })
                   ))}
                 </div>
                 {!loading && inquiryHasMore && <div className="mt-4 flex justify-center"><button className="btn btn-outline" onClick={() => void loadContactInquiries(contactInquiries.length, true)}>Load older enquiries</button></div>}
+              </>
+            )}
+
+            {section === "notifications" && (role === "admin" || role === "super_admin") && (
+              <>
+                <div className="page-heading">
+                  <div>
+                    <p className="eyebrow">CUSTOMER MOBILE APP</p>
+                    <h1>Push notifications</h1>
+                    <p>Send an update to selected customers or all customers who enabled notifications.</p>
+                  </div>
+                  <button className="btn btn-outline btn-sm" onClick={() => { void loadNotificationRecipients(); void loadNotificationCampaigns(); }}>Refresh</button>
+                </div>
+
+                <div className="grid min-w-0 gap-4 2xl:grid-cols-[minmax(0,1.2fr)_minmax(22rem,0.8fr)]">
+                  <article className="card panel min-w-0 overflow-hidden">
+                    <header className="panel-head">
+                      <div>
+                        <h2>Compose notification</h2>
+                        <p>Sends immediately to opted-in Android app devices. Customers can disable notifications in the app.</p>
+                      </div>
+                    </header>
+                    <div className="grid gap-4 p-4">
+                      <fieldset className="grid gap-2">
+                        <legend className="label-text mb-2 font-semibold">Who should receive it?</legend>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          <button type="button" className={`card border p-3 text-left transition-colors ${notificationAudience === "selected" ? "border-primary bg-primary/5" : "border-base-300 hover:bg-base-200/50"}`} onClick={() => setNotificationAudience("selected")}>
+                            <span className="font-semibold">Selected customers</span>
+                            <span className="mt-1 text-xs text-base-content/60">Choose customers who have enabled push.</span>
+                          </button>
+                          <button type="button" className={`card border p-3 text-left transition-colors ${notificationAudience === "all" ? "border-primary bg-primary/5" : "border-base-300 hover:bg-base-200/50"}`} onClick={() => setNotificationAudience("all")}>
+                            <span className="font-semibold">All opted-in customers</span>
+                            <span className="mt-1 text-xs text-base-content/60">Send to every registered device with permission.</span>
+                          </button>
+                        </div>
+                      </fieldset>
+
+                      {notificationAudience === "selected" && (
+                        <section className="overflow-hidden rounded-box border border-base-300">
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-base-300 bg-base-200/50 p-3">
+                            <div>
+                              <h3 className="text-sm font-semibold">Choose recipients</h3>
+                              <p className="text-xs text-base-content/60">{selectedNotificationCustomers.size} selected · only opted-in devices appear</p>
+                            </div>
+                            <button type="button" className="btn btn-ghost btn-xs" onClick={() => setSelectedNotificationCustomers(new Set(notificationRecipients.map((recipient) => recipient.firebase_uid)))}>Select shown</button>
+                          </div>
+                          <label className="input input-bordered input-sm m-3 flex w-[calc(100%-1.5rem)] items-center gap-2">
+                            <span aria-hidden="true" className="text-base-content/45">⌕</span>
+                            <input className="min-w-0 flex-1" value={notificationRecipientQuery} onChange={(event) => setNotificationRecipientQuery(event.target.value)} placeholder="Search name, email, or company" aria-label="Search notification recipients" />
+                          </label>
+                          <div className="max-h-64 divide-y divide-base-200 overflow-y-auto">
+                            {notificationRecipients.length === 0 ? (
+                              <div className="p-5 text-center text-sm text-base-content/60">No opted-in customers match. Ask customers to enable notifications in their app account.</div>
+                            ) : notificationRecipients.map((recipient) => (
+                              <label key={recipient.firebase_uid} className="flex cursor-pointer items-center gap-3 px-3 py-2.5 hover:bg-base-200/40">
+                                <input type="checkbox" className="checkbox checkbox-sm checkbox-primary" checked={selectedNotificationCustomers.has(recipient.firebase_uid)} onChange={() => toggleNotificationCustomer(recipient.firebase_uid)} />
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate text-sm font-medium">{recipient.name}</span>
+                                  <span className="block truncate text-xs text-base-content/60">{recipient.email} · {recipient.device_count} device{recipient.device_count === 1 ? "" : "s"}</span>
+                                </span>
+                                <span className="badge badge-ghost badge-sm">{recipient.customer_type.replaceAll("_", " ")}</span>
+                              </label>
+                            ))}
+                          </div>
+                          {notificationRecipientsHasMore && <div className="border-t border-base-300 p-2 text-center"><button type="button" className="btn btn-ghost btn-sm" onClick={() => void loadNotificationRecipients(notificationRecipients.length, true)}>Load more recipients</button></div>}
+                        </section>
+                      )}
+
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <label className="form-control gap-1 sm:col-span-2">
+                          <span className="label-text font-semibold">Title</span>
+                          <input className="input input-bordered" required minLength={3} maxLength={120} value={notificationTitle} onChange={(event) => setNotificationTitle(event.target.value)} placeholder="For example: Your service request was updated" />
+                          <span className="label-text-alt text-right">{notificationTitle.length}/120</span>
+                        </label>
+                        <label className="form-control gap-1 sm:col-span-2">
+                          <span className="label-text font-semibold">Message</span>
+                          <textarea className="textarea textarea-bordered min-h-24" required minLength={3} maxLength={500} value={notificationBody} onChange={(event) => setNotificationBody(event.target.value)} placeholder="Write a short, useful update for the customer." />
+                          <span className="label-text-alt text-right">{notificationBody.length}/500</span>
+                        </label>
+                        <label className="form-control gap-1 sm:col-span-2">
+                          <span className="label-text font-semibold">Open this screen when tapped</span>
+                          <select className="select select-bordered" value={notificationScreen} onChange={(event) => setNotificationScreen(event.target.value)}>
+                            <option value="home">Home</option><option value="products">Products</option><option value="requests">My requests</option><option value="support">Support</option><option value="account">Account</option>
+                          </select>
+                        </label>
+                      </div>
+
+                      <div className="alert alert-info py-3 text-sm">
+                        <span>Notifications send immediately. Delivery can fail for devices that are offline or have disabled notifications.</span>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        <button type="button" className="btn btn-ghost" disabled={sendingNotification} onClick={() => { setNotificationTitle(""); setNotificationBody(""); setSelectedNotificationCustomers(new Set()); }}>Clear</button>
+                        <button type="button" className="btn btn-primary" disabled={sendingNotification || notificationTitle.trim().length < 3 || notificationBody.trim().length < 3 || (notificationAudience === "selected" && selectedNotificationCustomers.size === 0)} onClick={() => void sendNotification()}>
+                          {sendingNotification ? <><span className="loading loading-spinner loading-sm" /> Sending…</> : "Send notification"}
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+
+                  <article className="card panel min-w-0 overflow-hidden">
+                    <header className="panel-head flex-wrap">
+                      <div><h2>Recent sends</h2><p>Campaigns and delivery counts for the last 50 sends.</p></div>
+                      <button className="btn btn-ghost btn-xs" onClick={() => void loadNotificationCampaigns()}>Refresh</button>
+                    </header>
+                    <div className="divide-y divide-base-200">
+                      {notificationCampaigns.length === 0 ? (
+                        <Empty title="No notifications sent yet" detail="Sent campaigns will appear here with their delivery results." />
+                      ) : notificationCampaigns.map((campaign) => (
+                        <article key={campaign.id} className="grid gap-2 p-4">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <h3 className="min-w-0 flex-1 font-semibold">{campaign.title}</h3>
+                            <span className={`badge badge-sm ${campaign.status === "sent" ? "badge-success" : campaign.status === "failed" ? "badge-error" : campaign.status === "partial" ? "badge-warning" : "badge-ghost"}`}>{campaign.status}</span>
+                          </div>
+                          <p className="whitespace-pre-wrap text-sm text-base-content/70">{campaign.body}</p>
+                          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-base-content/55">
+                            <span>{campaign.audience === "all" ? "All opted-in customers" : `${campaign.customer_count} selected customers`}</span>
+                            <span>{campaign.delivered_count}/{campaign.device_count} delivered</span>
+                            {campaign.failed_count > 0 && <span className="text-error">{campaign.failed_count} failed</span>}
+                            <time dateTime={campaign.created_at}>{new Date(campaign.created_at).toLocaleString()}</time>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  </article>
+                </div>
               </>
             )}
 
@@ -2671,6 +2958,67 @@ export default function AdminShell({ user, role }: { user: User; role: string })
             </form>
           </div>
           <form method="dialog" className="modal-backdrop"><button onClick={() => setShowKnowledgeForm(false)}>close</button></form>
+        </dialog>
+      )}
+
+      {showCustomerForm && (
+        <dialog open className="modal modal-open" aria-labelledby="customer-profile-title">
+          <div className="modal-box max-h-[90dvh] w-11/12 max-w-2xl overflow-y-auto">
+            <div className="mb-5 flex items-start justify-between gap-4">
+              <div>
+                <p className="eyebrow">CUSTOMER DIRECTORY</p>
+                <h2 id="customer-profile-title" className="text-xl font-bold">{editingCustomerId ? "Edit customer profile" : "Add customer profile"}</h2>
+                <p className="mt-1 text-sm text-base-content/60">{editingCustomerId ? "Update profile details. The linked Firebase account stays the same." : "This profile will be linked to an existing Firebase account by email."}</p>
+              </div>
+              <button type="button" className="btn btn-ghost btn-sm btn-square" aria-label="Close" onClick={() => setShowCustomerForm(false)}>✕</button>
+            </div>
+            <form onSubmit={(event) => void saveCustomerProfile(event)} className="grid gap-4 sm:grid-cols-2">
+              <label className="form-control gap-1">
+                <span className="label-text font-semibold">Customer type</span>
+                <select className="select select-bordered" value={customerForm.customer_type} onChange={(event) => {
+                  const customer_type = event.target.value as CustomerProfile["customer_type"];
+                  setCustomerForm((current) => ({ ...current, customer_type, ...(customer_type === "end_user" ? { company_name: "", gst_number: "" } : {}) }));
+                }}>
+                  <option value="end_user">End user</option><option value="reseller">Reseller</option><option value="epc">EPC contractor</option><option value="distributor">Distributor</option>
+                </select>
+              </label>
+              <label className="form-control gap-1">
+                <span className="label-text font-semibold">Full name</span>
+                <input className="input input-bordered" required minLength={2} maxLength={180} autoComplete="name" value={customerForm.name} onChange={(event) => setCustomerForm((current) => ({ ...current, name: event.target.value }))} />
+              </label>
+              <label className="form-control gap-1">
+                <span className="label-text font-semibold">Account email</span>
+                <input className="input input-bordered" type="email" required maxLength={254} autoComplete="email" readOnly={Boolean(editingCustomerId)} value={customerForm.email} onChange={(event) => setCustomerForm((current) => ({ ...current, email: event.target.value }))} />
+                <span className="label-text-alt">{editingCustomerId ? "The Firebase-linked email cannot be changed here." : "The customer must already have signed up with this email."}</span>
+              </label>
+              <label className="form-control gap-1">
+                <span className="label-text font-semibold">Mobile number</span>
+                <input className="input input-bordered" type="tel" required minLength={7} maxLength={24} autoComplete="tel" value={customerForm.mobile_number} onChange={(event) => setCustomerForm((current) => ({ ...current, mobile_number: event.target.value }))} />
+              </label>
+              <label className="form-control gap-1 sm:col-span-2">
+                <span className="label-text font-semibold">Location</span>
+                <input className="input input-bordered" required minLength={2} maxLength={500} autoComplete="address-level2" value={customerForm.location} onChange={(event) => setCustomerForm((current) => ({ ...current, location: event.target.value }))} />
+              </label>
+              {customerForm.customer_type !== "end_user" && <>
+                <label className="form-control gap-1">
+                  <span className="label-text font-semibold">Company name</span>
+                  <input className="input input-bordered" required minLength={2} maxLength={220} autoComplete="organization" value={customerForm.company_name} onChange={(event) => setCustomerForm((current) => ({ ...current, company_name: event.target.value }))} />
+                </label>
+                <label className="form-control gap-1">
+                  <span className="label-text font-semibold">GSTIN</span>
+                  <input className="input input-bordered font-mono uppercase" required minLength={15} maxLength={15} autoComplete="off" value={customerForm.gst_number} onChange={(event) => setCustomerForm((current) => ({ ...current, gst_number: event.target.value.toUpperCase() }))} />
+                </label>
+              </>}
+              {customerForm.customer_type === "end_user" && <p className="alert alert-info py-2 text-sm sm:col-span-2">Company and GST details are optional for end users.</p>}
+              <div className="modal-action mt-1 sm:col-span-2">
+                <button type="button" className="btn btn-ghost" disabled={savingCustomer} onClick={() => setShowCustomerForm(false)}>Cancel</button>
+                <button type="submit" className="btn btn-primary" disabled={savingCustomer}>
+                  {savingCustomer ? <span className="loading loading-spinner loading-sm" /> : editingCustomerId ? "Save changes" : "Create profile"}
+                </button>
+              </div>
+            </form>
+          </div>
+          <form method="dialog" className="modal-backdrop"><button type="button" aria-label="Close dialog" onClick={() => setShowCustomerForm(false)}>close</button></form>
         </dialog>
       )}
     </>

@@ -74,7 +74,7 @@ h1,h2,h3 { font-family: Arial, Helvetica, sans-serif; letter-spacing: -.03em; }
 .breadcrumbs strong { color: #263a50; font-weight: 600; }
 .topbar-actions { display: flex; align-items: center; gap: .6rem; flex: none; }
 
-.content-wrap { width: 100%; max-width: 1680px; min-width: 0; margin-inline: auto; padding: 1rem 1.5rem 2.25rem; }
+.content-wrap { width: 100%; max-width: 2200px; min-width: 0; margin-inline: auto; padding: 1rem clamp(1rem, 2vw, 2.5rem) 2.25rem; }
 .page-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .85rem; margin-bottom: .9rem; }
 .page-heading > div:first-child { min-width: 0; flex: 1 1 16rem; }
 .eyebrow { margin: 0 0 .2rem; color: #718195; font-size: .65rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }

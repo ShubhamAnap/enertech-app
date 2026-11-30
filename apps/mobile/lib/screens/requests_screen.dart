@@ -301,9 +301,9 @@ class _RequestsScreenState extends State<RequestsScreen> {
     'service' =>
       '${request.payload['product_model'] ?? 'Equipment'} · ${request.payload['problem_category'] ?? 'Issue'}',
     'warranty' =>
-      'Serial ${request.payload['serial_number'] ?? '—'} · Purchased ${request.payload['purchase_date'] ?? '—'}',
+      '${request.payload['product_type'] ?? 'Product'} · ${request.payload['product_model'] ?? 'Model not provided'} · Serial ${request.payload['serial_number'] ?? '—'} · Purchased ${request.payload['purchase_date'] ?? '—'}',
     'amc' =>
-      'Serial ${request.payload['serial_number'] ?? '—'} · ${request.payload['location'] ?? 'Location'}',
+      '${request.payload['product_type'] ?? 'Product'} · ${request.payload['product_model'] ?? 'Model not provided'} · Serial ${request.payload['serial_number'] ?? '—'} · ${request.payload['location'] ?? 'Location'}',
     _ =>
       '${request.payload['application'] ?? 'Application'} · Qty ${request.payload['quantity'] ?? 1}',
   };

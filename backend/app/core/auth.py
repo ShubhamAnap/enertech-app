@@ -62,6 +62,11 @@ def _firebase_app() -> firebase_admin.App:
         return firebase_admin.get_app()
 
 
+def firebase_app() -> firebase_admin.App:
+    """Return the configured Firebase app for trusted server-side services."""
+    return _firebase_app()
+
+
 def get_current_identity(
     credentials_header: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 ) -> Identity:
@@ -122,4 +127,17 @@ def delete_firebase_user(uid: str) -> None:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Could not complete Firebase account deletion. Try again shortly.",
+        ) from error
+
+
+def firebase_uid_for_email(email: str) -> str | None:
+    """Return the existing Firebase account UID for an email, if one exists."""
+    try:
+        return firebase_auth.get_user_by_email(email, app=_firebase_app()).uid
+    except firebase_auth.UserNotFoundError:
+        return None
+    except (FirebaseError, ValueError, TypeError) as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Could not look up the Firebase account. Try again shortly.",
         ) from error

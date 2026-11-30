@@ -39,12 +39,26 @@ void main() {
       await tester.pumpAndSettle();
 
       final listScroll = find.byType(Scrollable).first;
-      await tester.scrollUntilVisible(find.text('Warranty & AMC'), 200, scrollable: listScroll);
+      await tester.scrollUntilVisible(
+        find.text('Warranty & AMC'),
+        200,
+        scrollable: listScroll,
+      );
       expect(find.text('Warranty & AMC'), findsOneWidget);
 
-      await tester.scrollUntilVisible(find.text('Service resources'), 200, scrollable: listScroll);
-      await tester.scrollUntilVisible(find.text('How to maintain UPS batteries?'), 200, scrollable: listScroll);
-      final serviceResourcesPos = tester.getTopLeft(find.text('Service resources'));
+      await tester.scrollUntilVisible(
+        find.text('Service resources'),
+        200,
+        scrollable: listScroll,
+      );
+      await tester.scrollUntilVisible(
+        find.text('How to maintain UPS batteries?'),
+        200,
+        scrollable: listScroll,
+      );
+      final serviceResourcesPos = tester.getTopLeft(
+        find.text('Service resources'),
+      );
       final faqsPos = tester.getTopLeft(find.text('FAQs'));
       expect(faqsPos.dy, greaterThan(serviceResourcesPos.dy));
 
@@ -87,24 +101,100 @@ void main() {
     );
 
     expect(find.text('Register warranty'), findsOneWidget);
-    expect(find.text('AMC'), findsOneWidget);
+    expect(find.text('Request an AMC'), findsOneWidget);
 
     await tester.tap(find.text('Register warranty'));
     await tester.pumpAndSettle();
-    expect(find.text('Customer name *'), findsOneWidget);
+    expect(find.text('Full name *'), findsOneWidget);
     expect(find.text('Email *'), findsOneWidget);
-    expect(find.text('Mobile number *'), findsOneWidget);
-    expect(find.text('Product serial number *'), findsOneWidget);
+    expect(find.text('Phone number *'), findsOneWidget);
+    expect(find.text('Product type *'), findsOneWidget);
+    expect(find.text('Model / product name *'), findsOneWidget);
+    expect(find.text('Serial number *'), findsOneWidget);
     expect(find.text('Date of purchase *'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Product photo *'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Product photo *'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.textContaining('accept the warranty terms'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('accept the warranty terms'), findsOneWidget);
 
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('AMC'));
+    await tester.ensureVisible(find.text('Request an AMC'));
+    await tester.tap(find.text('Request an AMC'));
     await tester.pumpAndSettle();
-    expect(find.text('Product serial number *'), findsOneWidget);
-    expect(find.text('Location *'), findsOneWidget);
+    expect(find.text('Serial number *'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Installed at (address) *'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Installed at (address) *'), findsOneWidget);
     expect(find.text('Date of purchase *'), findsOneWidget);
-    expect(find.text('Customer name *'), findsNothing);
+    expect(find.text('Full name *'), findsOneWidget);
+    expect(find.text('Model / product name *'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.textContaining('contact me about this AMC request'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.textContaining('contact me about this AMC request'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Warranty form adapts to phone, landscape and tablet sizes', (
+    tester,
+  ) async {
+    final view = tester.view;
+    addTearDown(() {
+      view.resetPhysicalSize();
+      view.resetDevicePixelRatio();
+    });
+
+    final layouts = [
+      (const Size(375, 667), 1.0),
+      (const Size(812, 375), 1.0),
+      (const Size(1024, 768), 1.5),
+    ];
+    for (final (size, textScale) in layouts) {
+      view.physicalSize = size;
+      view.devicePixelRatio = 1;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(textScale)),
+              child: const WarrantyAmcScreen(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Register warranty').first);
+      await tester.pumpAndSettle();
+      final formList = find.byType(ListView).last;
+      for (var i = 0; i < 6; i++) {
+        await tester.drag(formList, const Offset(0, -280));
+        await tester.pumpAndSettle();
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'Warranty form layout at $size with text scale $textScale',
+        );
+      }
+      expect(find.byType(Form), findsOneWidget);
+    }
   });
 }

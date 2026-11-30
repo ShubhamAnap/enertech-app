@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/customer_auth_service.dart';
 import '../data/customer_profile_repository.dart';
+import '../data/push_notification_service.dart';
 import '../theme/app_theme.dart';
 import 'legal_page_screen.dart';
 
@@ -19,6 +20,59 @@ class AccountScreen extends StatefulWidget {
 
 class _AccountScreenState extends State<AccountScreen> {
   final _profiles = CustomerProfileRepository();
+  bool _notificationsEnabled = false;
+  bool _notificationSettingsLoading = true;
+  bool _notificationToggleBusy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadNotificationPreference();
+  }
+
+  Future<void> _loadNotificationPreference() async {
+    final enabled = await PushNotificationService.instance.isEnabled;
+    if (!mounted) return;
+    setState(() {
+      _notificationsEnabled = enabled;
+      _notificationSettingsLoading = false;
+    });
+  }
+
+  Future<void> _changeNotifications(bool enabled) async {
+    setState(() => _notificationToggleBusy = true);
+    try {
+      if (enabled) {
+        final accepted = await PushNotificationService.instance
+            .enableNotifications();
+        if (!accepted && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Notifications are blocked. Enable them in your phone settings to receive EnerTech updates.',
+              ),
+            ),
+          );
+        }
+        if (mounted) setState(() => _notificationsEnabled = accepted);
+      } else {
+        await PushNotificationService.instance.disableNotifications();
+        if (mounted) setState(() => _notificationsEnabled = false);
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Could not update notification settings. Please try again.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _notificationToggleBusy = false);
+    }
+  }
 
   bool get _configured => Firebase.apps.isNotEmpty;
 
@@ -32,7 +86,8 @@ class _AccountScreenState extends State<AccountScreen> {
       barrierDismissible: false,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) {
-          final canDelete = confirmCtrl.text.trim().toUpperCase() == 'DELETE' && !deleting;
+          final canDelete =
+              confirmCtrl.text.trim().toUpperCase() == 'DELETE' && !deleting;
           return AlertDialog(
             title: const Text('Delete account permanently?'),
             content: SingleChildScrollView(
@@ -72,11 +127,15 @@ class _AccountScreenState extends State<AccountScreen> {
             ),
             actions: [
               TextButton(
-                onPressed: deleting ? null : () => Navigator.of(dialogContext).pop(),
+                onPressed: deleting
+                    ? null
+                    : () => Navigator.of(dialogContext).pop(),
                 child: const Text('Cancel'),
               ),
               FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.red.shade700,
+                ),
                 onPressed: canDelete
                     ? () async {
                         setDialogState(() {
@@ -84,6 +143,10 @@ class _AccountScreenState extends State<AccountScreen> {
                           deleteError = null;
                         });
                         try {
+                          try {
+                            await PushNotificationService.instance
+                                .unregisterFromServer();
+                          } catch (_) {}
                           await _profiles.deleteAccount();
                           if (dialogContext.mounted) {
                             Navigator.of(dialogContext).pop();
@@ -111,7 +174,10 @@ class _AccountScreenState extends State<AccountScreen> {
                     ? const SizedBox(
                         width: 16,
                         height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
                       )
                     : const Text('Delete permanently'),
               ),
@@ -501,6 +567,30 @@ class _AccountScreenState extends State<AccountScreen> {
             ),
 
             const SizedBox(height: 16),
+
+            Card(
+              child: SwitchListTile.adaptive(
+                value: _notificationsEnabled,
+                onChanged:
+                    _notificationSettingsLoading || _notificationToggleBusy
+                    ? null
+                    : _changeNotifications,
+                secondary: _notificationToggleBusy
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.notifications_active_outlined),
+                title: const Text('Push notifications'),
+                subtitle: Text(
+                  _notificationsEnabled
+                      ? 'Receive customer updates and announcements.'
+                      : 'Turn on to receive customer updates and announcements.',
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
             const Text(
               'PROFILE DETAILS',
               style: TextStyle(
@@ -572,7 +662,15 @@ class _AccountScreenState extends State<AccountScreen> {
 
             const SizedBox(height: 20),
 
-            const Text('LEGAL', style: TextStyle(color: AppColors.muted, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.5)),
+            const Text(
+              'LEGAL',
+              style: TextStyle(
+                color: AppColors.muted,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.5,
+              ),
+            ),
             const SizedBox(height: 8),
             _AccountAction(
               icon: Icons.privacy_tip_outlined,
@@ -602,9 +700,9 @@ class _AccountScreenState extends State<AccountScreen> {
 
             // Sign Out
             OutlinedButton.icon(
-              onPressed: () {
+              onPressed: () async {
                 CustomerProfileRepository.clearCache();
-                FirebaseAuth.instance.signOut();
+                await CustomerAuthService().signOut();
               },
               icon: const Icon(Icons.logout_rounded, size: 18),
               label: const Text('Sign out'),

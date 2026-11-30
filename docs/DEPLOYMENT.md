@@ -10,15 +10,16 @@ Apply schema updates from `backend/`:
 ..\.venv\Scripts\python.exe -m alembic upgrade head
 ```
 
-The Android build reads `apps/mobile/.env`; it may contain public Firebase client configuration and the public API URL only. Do not place database URLs, Firebase Admin service-account data, Supabase service keys, WooCommerce credentials, or private provider secrets in the mobile or CMS browser environment.
+The Android build reads `apps/mobile/.env`; it may contain public Firebase client configuration and the public API URL only. Do not place database URLs, Firebase Admin service-account data, WooCommerce credentials, or private provider secrets in the mobile or CMS browser environment.
 
 ## Coolify on Hostinger
 
-`infra/coolify/compose.yaml` builds the API and CMS. PostgreSQL/Supabase is external; API startup applies Alembic migrations.
+`infra/coolify/compose.yaml` builds the API and CMS. PostgreSQL runs as a private Coolify resource; API startup applies Alembic migrations. Uploaded media is stored in the API's persistent Coolify volume.
 
 Configure server runtime secrets in Coolify:
 
-- Supabase: `SUPABASE_DATABASE_URL` with TLS, `SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY`. Create a public `enertech-public` bucket for app images; the API uses that bucket name by default, so no bucket-name variable is needed.
+- Database: `DATABASE_URL` points to the private `enertech` PostgreSQL database on the shared Coolify network.
+- Media: set `PUBLIC_API_BASE_URL` to the public HTTPS API origin (for example `https://api.enertechups.cloud`). Compose mounts persistent volume `enertech-app-media` at `/app/media-storage`; keep that volume when redeploying.
 - Firebase server: `FIREBASE_PROJECT_ID`, runtime-only `FIREBASE_SERVICE_ACCOUNT_JSON`, and `BOOTSTRAP_SUPER_ADMIN_UIDS` for first login. The service-account JSON is not needed to build either image; API readiness remains unhealthy in production until the Firebase project ID and service credential are present at runtime. After signing in, create the same UID as an active `super_admin` in CMS → Admin access, then remove it from `BOOTSTRAP_SUPER_ADMIN_UIDS` in Coolify and redeploy the API. Keep at least one active super-admin account.
 - API: `API_CORS_ORIGINS` with the exact CMS origin.
 - WooCommerce is optional. If you use Import Products, set `WORDPRESS_API_BASE_URL=https://enertechups.com/wp-json` and read-only `WORDPRESS_CONSUMER_KEY` / `WORDPRESS_CONSUMER_SECRET`. The standard WooCommerce routes and field mappings are built-in defaults; add no route or mapping variables unless the store schema differs.
@@ -26,7 +27,7 @@ Configure server runtime secrets in Coolify:
 
 The CMS image build requires `NEXT_PUBLIC_API_BASE_URL`, `NEXT_PUBLIC_FIREBASE_API_KEY`, `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_APP_ID`, and `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID`. Compose supplies `NEXT_PUBLIC_FIREBASE_PROJECT_ID` from `FIREBASE_PROJECT_ID`; do not create a duplicate project-ID variable. Production builds require an HTTPS API URL. For temporary Coolify `sslip.io` testing only, add `ALLOW_HTTP_TEST_API=true`; omit it in production. These public client values require rebuilding the CMS image and are not server credentials.
 
-Use Supabase backups and verify a restore before production. Configure the CMS domain/TLS, firewall, monitoring, retention, and rollback process in Coolify before launch.
+Set up regular PostgreSQL backups and a separate VPS media-volume backup, and verify both restores before production. Configure the CMS domain/TLS, firewall, monitoring, retention, and rollback process in Coolify before launch.
 
 ## Android package
 
@@ -48,4 +49,4 @@ Output: `update.apk` at the workspace root (copied from `apps/mobile/build/app/o
 
 ## Current gate
 
-The latest observed CMS screen reports **CMS access not granted**. The API denies CMS access unless the verified Firebase UID has an active `admin_accounts` record or appears in `BOOTSTRAP_SUPER_ADMIN_UIDS`. To provision the first administrator, copy the signed-in user's UID from Firebase Console → Authentication → Users, set that UID in Coolify, and redeploy the API. Then create an active `super_admin` account in CMS → Admin access, remove the temporary bootstrap UID, and redeploy the API again. A migration-safe patch for the existing Supabase `contact_inquiries` schema was pushed as `c1c0691ba9dbef629a7ab0af89a083ceea8b437f`; production migration completion and API health still require confirmation. Verify CMS/API HTTPS, CMS publishing, product sync, media uploads, request ownership, backups, and rollback in staging before production acceptance.
+The user has confirmed that the Coolify PostgreSQL database is connected and that collections now appear in CMS. This checkout now includes VPS media storage and a one-time migration command for the old public file links. Those code changes are not deployed yet. After deploying them, copy files, verify the rewritten URLs and a redeploy, then disable/delete the old project. Also verify CMS/API HTTPS, Firebase roles, product sync, request ownership, backups, and rollback before production acceptance.

@@ -26,7 +26,7 @@ The product screenshot provided on 25 November shows a product with published ca
 WordPress / WooCommerce
        │ product, category, price, stock, image, documents
        ▼
-FastAPI sync ──► Supabase/PostgreSQL catalogue
+FastAPI ──► Private PostgreSQL catalogue on Coolify
        │                        │
        │ CMS reads/writes       ├── published product/category API ──► Mobile app
        │                        └── published app-config/FAQ API ─────► Mobile app
@@ -73,7 +73,7 @@ WordPress-owned products and categories are intentionally read-only in the CMS; 
 - Product categories support a primary category and a many-to-many membership list. The sync maps every source category matched to an imported category. Live source IDs and category slugs must be checked to ensure the intended mappings exist; categories in the database alone do not prove the products belong to them.
 - Request creation requires a verified customer identity and uses a per-user database-backed rate limit. Admin authorization is API-enforced. These source controls require security and ownership tests against the deployed database.
 - Migration files include contact inquiry compatibility/index, request indexes, and product category memberships. Production migration state is unknown while the API is unreachable. Take a backup and test upgrade/rollback before applying pending migrations to production.
-- Media upload uses Supabase Storage and an API service key; file privacy, public bucket policy and retention need production validation. Product document URLs are public HTTPS links, not private downloads.
+- Media uploads use the API's persistent Coolify volume; public file access, backup, restore, and retention need production validation. Product document URLs may also point to public WordPress files.
 - No verified load-test, database restore test, alerting, crash monitoring, or 10k-customer concurrency test is in current evidence. Do not infer 10k-user readiness from a successful APK build or a 178-product catalogue.
 
 ## Master work plan, in order
@@ -82,7 +82,7 @@ WordPress-owned products and categories are intentionally read-only in the CMS; 
 
 - [ ] Restore workstation-to-production connectivity and capture API `/health/ready`, CMS `/`, TLS/certificate chain, Coolify deployed commit, container health, and redacted runtime startup errors.
 - [ ] Verify the signed-in Firebase UID has an active least-privilege CMS account; verify Firebase project ID/service account and exact CMS origin CORS configuration.
-- [ ] Verify Supabase connection, migration head, existing schema compatibility, backup freshness, and restore procedure before changing production data.
+- [ ] Verify Coolify PostgreSQL connection, migration head, current schema compatibility, backup freshness, and restore procedure before production acceptance.
 - [ ] Reconcile local branch against the actual GitHub `main` head and preserve local user changes; publish only reviewed, targeted changes.
 - [ ] Rotate any previously exposed service-role or chat secrets and check that browser/app builds contain only public client configuration.
 
@@ -136,7 +136,7 @@ Acceptance: source, deployed services and APK commit/config/signature are linked
 
 1. The app reads `ProductPublic.documents` from `/api/v1/catalogue/products/{slug}`. Its missing-document message means that array was empty for the product data shown (or the view is displaying an old cached catalogue record until detail fetch completes).
 2. The CMS product card can show a PDF only if that same product record contains a valid HTTPS document URL. WordPress-owned products are not editable in the CMS product form by design.
-3. The local importer supports WooCommerce `downloads`, matching PDF-related Woo metadata, PDF URLs in descriptions, attached PDF media, and the optional `WORDPRESS_SOURCE_DOCUMENTS_FIELD`. The field path must match the actual REST JSON. `SUPABASE_DATABASE_URL` does not control this integration.
+3. The local importer supports WooCommerce `downloads`, matching PDF-related Woo metadata, PDF URLs in descriptions, attached PDF media, and the optional `WORDPRESS_SOURCE_DOCUMENTS_FIELD`. The field path must match the actual REST JSON. The integration uses `DATABASE_URL` for the private EnerTech database.
 4. Production answer still requires inspecting this product’s WordPress JSON and running a fresh sync. Both production hostnames timed out during this audit, so the source-side cause cannot yet be distinguished from an unset/wrong field mapping.
 
 ## Audit boundaries

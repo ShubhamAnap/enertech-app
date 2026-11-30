@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../data/catalogue_repository.dart';
 import '../data/app_content_repository.dart';
+import '../data/push_notification_service.dart';
 import '../data/catalogue_models.dart';
 import 'home_screen.dart';
 import 'products_screen.dart';
@@ -27,6 +30,35 @@ class _AppShellState extends State<AppShell> {
   late Future<ProductPageData> _homepageProducts = _loadHomepageProducts();
   late Future<List<Map<String, dynamic>>> _knowledge = AppContentRepository()
       .loadPublishedKnowledge();
+  StreamSubscription<String>? _notificationTapSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    _notificationTapSubscription = PushNotificationService
+        .instance
+        .notificationTaps
+        .listen(_openNotificationDestination);
+    unawaited(PushNotificationService.instance.initializeForSignedInUser());
+  }
+
+  void _openNotificationDestination(String destination) {
+    if (!mounted) return;
+    final index = switch (destination) {
+      'products' => 1,
+      'requests' => 2,
+      'support' => 3,
+      'account' => 4,
+      _ => 0,
+    };
+    setState(() => _selectedIndex = index);
+  }
+
+  @override
+  void dispose() {
+    unawaited(_notificationTapSubscription?.cancel());
+    super.dispose();
+  }
 
   Future<void> _refreshCatalogueAndHome() async {
     final nextCategories = _catalogue.getCategories();
@@ -53,12 +85,16 @@ class _AppShellState extends State<AppShell> {
     final content = await contentFuture;
     final home = content['home'];
     final selected = home is Map && home['featured_product_ids'] is List
-        ? (home['featured_product_ids'] as List).map((value) => value.toString()).toList(growable: false)
+        ? (home['featured_product_ids'] as List)
+              .map((value) => value.toString())
+              .toList(growable: false)
         : const <String>[];
     final sources = home is Map ? home['featured_product_category_ids'] : null;
     return _catalogue.getProducts(
       productIds: selected,
-      collectionIds: sources is List ? sources.whereType<String>().toList() : const [],
+      collectionIds: sources is List
+          ? sources.whereType<String>().toList()
+          : const [],
       limit: 300,
     );
   }

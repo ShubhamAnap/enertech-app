@@ -422,11 +422,21 @@ class _CustomerAuthPageState extends State<_CustomerAuthPage> {
                         : 'New to EnerTech?  Create an account',
                   ),
                 ),
-                Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  TextButton(onPressed: () => openLegalPage(context, 'privacy-policy'), child: const Text('Privacy Policy')),
-                  const Text('·'),
-                  TextButton(onPressed: () => openLegalPage(context, 'terms'), child: const Text('Terms of Use')),
-                ]),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    TextButton(
+                      onPressed: () => openLegalPage(context, 'privacy-policy'),
+                      child: const Text('Privacy Policy'),
+                    ),
+                    const Text('·'),
+                    TextButton(
+                      onPressed: () => openLegalPage(context, 'terms'),
+                      child: const Text('Terms of Use'),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -609,7 +619,7 @@ class _EmailVerificationPageState extends State<_EmailVerificationPage> {
                 TextButton(
                   onPressed: _busy
                       ? null
-                      : () => FirebaseAuth.instance.signOut(),
+                      : () => CustomerAuthService().signOut(),
                   child: const Text('Sign out'),
                 ),
               ],
@@ -693,12 +703,27 @@ class _CustomerOnboardingPageState extends State<_CustomerOnboardingPage> {
   }
 
   Future<void> _loadLegal() async {
-    if (mounted) setState(() { _loadingLegal = true; _legalError = null; _acceptedLegal = false; });
+    if (mounted)
+      setState(() {
+        _loadingLegal = true;
+        _legalError = null;
+        _acceptedLegal = false;
+      });
     try {
       final versions = await _legal.loadCurrent();
-      if (mounted) setState(() { _legalVersions = versions; _loadingLegal = false; });
+      if (mounted)
+        setState(() {
+          _legalVersions = versions;
+          _loadingLegal = false;
+        });
     } catch (_) {
-      if (mounted) setState(() { _legalVersions = null; _loadingLegal = false; _legalError = 'Privacy Policy and Terms are unavailable. Please try again.'; });
+      if (mounted)
+        setState(() {
+          _legalVersions = null;
+          _loadingLegal = false;
+          _legalError =
+              'Privacy Policy and Terms are unavailable. Please try again.';
+        });
     }
   }
 
@@ -739,11 +764,17 @@ class _CustomerOnboardingPageState extends State<_CustomerOnboardingPage> {
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     if (_legalVersions == null) {
-      setState(() => _error = 'Privacy Policy and Terms are unavailable. Tap Retry to load them.');
+      setState(
+        () => _error =
+            'Privacy Policy and Terms are unavailable. Tap Retry to load them.',
+      );
       return;
     }
     if (!_acceptedLegal) {
-      setState(() => _error = 'Read and accept the Privacy Policy and Terms of Use to continue.');
+      setState(
+        () => _error =
+            'Read and accept the Privacy Policy and Terms of Use to continue.',
+      );
       return;
     }
     setState(() {
@@ -751,15 +782,20 @@ class _CustomerOnboardingPageState extends State<_CustomerOnboardingPage> {
       _error = null;
     });
     try {
-      await _profiles.save({
-        'customer_type': _type,
-        'name': _name.text.trim(),
-        'mobile_number': _mobile.text.trim(),
-        'email': widget.user.email?.trim().toLowerCase() ?? '',
-        'location': _location.text.trim(),
-        'company_name': _isBusiness ? _company.text.trim() : null,
-        'gst_number': _isBusiness ? _gst.text.trim().toUpperCase() : null,
-      }, userUid: widget.user.uid, privacyVersionId: _legalVersions!.privacyId, termsVersionId: _legalVersions!.termsId);
+      await _profiles.save(
+        {
+          'customer_type': _type,
+          'name': _name.text.trim(),
+          'mobile_number': _mobile.text.trim(),
+          'email': widget.user.email?.trim().toLowerCase() ?? '',
+          'location': _location.text.trim(),
+          'company_name': _isBusiness ? _company.text.trim() : null,
+          'gst_number': _isBusiness ? _gst.text.trim().toUpperCase() : null,
+        },
+        userUid: widget.user.uid,
+        privacyVersionId: _legalVersions!.privacyId,
+        termsVersionId: _legalVersions!.termsId,
+      );
       widget.onSaved();
     } on HttpException catch (error) {
       if (mounted) setState(() => _error = error.message);
@@ -946,15 +982,39 @@ class _CustomerOnboardingPageState extends State<_CustomerOnboardingPage> {
                     enabled: _legalVersions != null && !_busy,
                     onChanged: (value) => setState(() {
                       _acceptedLegal = value;
-                      if (value && _error != null && _error!.contains('Privacy Policy')) {
+                      if (value &&
+                          _error != null &&
+                          _error!.contains('Privacy Policy')) {
                         _error = null;
                       }
                     }),
-                    onOpenPrivacy: () => openLegalPage(context, 'privacy-policy'),
+                    onOpenPrivacy: () =>
+                        openLegalPage(context, 'privacy-policy'),
                     onOpenTerms: () => openLegalPage(context, 'terms'),
                   ),
-                  if (_loadingLegal) const Padding(padding: EdgeInsets.only(top: 6, bottom: 4), child: LinearProgressIndicator()),
-                  if (_legalError != null) Row(children: [Expanded(child: Text(_legalError!, style: const TextStyle(color: AppColors.muted, fontSize: 12))), TextButton(onPressed: _loadLegal, child: const Text('Retry'))]),
+                  if (_loadingLegal)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 6, bottom: 4),
+                      child: LinearProgressIndicator(),
+                    ),
+                  if (_legalError != null)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _legalError!,
+                            style: const TextStyle(
+                              color: AppColors.muted,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _loadLegal,
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
                   const SizedBox(height: 12),
                   FilledButton(
                     onPressed: _busy ? null : _save,
@@ -973,7 +1033,7 @@ class _CustomerOnboardingPageState extends State<_CustomerOnboardingPage> {
                   TextButton(
                     onPressed: _busy
                         ? null
-                        : () => FirebaseAuth.instance.signOut(),
+                        : () => CustomerAuthService().signOut(),
                     child: const Text('Sign out'),
                   ),
                 ],
@@ -1039,7 +1099,9 @@ class _LegalConsentRowState extends State<LegalConsentRow> {
           visualDensity: VisualDensity.compact,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
           activeColor: AppColors.blue,
-          onChanged: widget.enabled ? (value) => widget.onChanged(value ?? false) : null,
+          onChanged: widget.enabled
+              ? (value) => widget.onChanged(value ?? false)
+              : null,
           semanticLabel: 'I accept the Privacy Policy and Terms of Use',
         ),
         const SizedBox(width: 4),

@@ -1164,15 +1164,31 @@ def test_warranty_and_amc_requests_are_owned_and_reviewable(client: TestClient) 
     warranty = {
         "customer_name": "Customer One", "email": "coverage@example.test",
         "mobile_number": "+919876543210", "purchase_date": "2026-01-15",
-        "serial_number": "ET-100-001",
+        "product_type": "Hybrid inverter", "product_model": "HTXi-100",
+        "serial_number": "ET-100-001", "installation_date": "2026-01-20",
+        "location": "Pune, Maharashtra", "message": "Warranty registration",
+        "comments": "", "attachments": ["https://media.example.test/product.jpg"],
+        "terms_accepted": True,
     }
     assert client.post("/api/v1/requests/warranty", json={**warranty, "email": "other@example.test"}).status_code == 422
+    assert client.post(
+        "/api/v1/requests/warranty",
+        json={**warranty, "serial_number": "  "},
+    ).status_code == 422
+    assert client.post(
+        "/api/v1/requests/warranty",
+        json={**warranty, "attachments": []},
+    ).status_code == 422
+    assert client.post(
+        "/api/v1/requests/amc",
+        json={**warranty, "terms_accepted": False, "attachments": []},
+    ).status_code == 422
     created_warranty = client.post("/api/v1/requests/warranty", json=warranty)
     assert created_warranty.status_code == 201, created_warranty.text
     assert created_warranty.json()["kind"] == "warranty"
     assert created_warranty.json()["status"] == "submitted"
     assert client.post("/api/v1/requests/amc", json={
-        "serial_number": "ET-100-001", "location": "Pune", "purchase_date": "2026-01-15",
+        **{**warranty, "email": "coverage@example.test"}, "attachments": [],
     }).status_code == 201
     assert [row["kind"] for row in client.get("/api/v1/requests").json()] == ["amc", "warranty"]
 
@@ -1340,7 +1356,10 @@ def test_delete_account_wipes_pii_deletes_firebase_and_preserves_anonymized_hist
     }).status_code == 201
     assert client.post("/api/v1/requests/warranty", json={
         "customer_name": "Ravi Kumar", "email": "delete@example.test",
-        "mobile_number": "+919876543210", "purchase_date": "2026-01-15", "serial_number": "ET-SER-999",
+        "mobile_number": "+919876543210", "product_type": "Hybrid inverter",
+        "product_model": "HTXi-100", "purchase_date": "2026-01-15",
+        "serial_number": "ET-SER-999", "location": "Pune, Maharashtra",
+        "attachments": ["https://media.example.test/product.jpg"], "terms_accepted": True,
     }).status_code == 201
 
     res = client.delete("/api/v1/customers/me")
@@ -1360,3 +1379,4 @@ def test_delete_account_wipes_pii_deletes_firebase_and_preserves_anonymized_hist
         assert warranty_req.payload["serial_number"] == "ET-SER-999"
         assert warranty_req.payload["customer_name"] == "Deleted Customer"
         assert warranty_req.payload["mobile_number"] == "Removed"
+        assert warranty_req.payload["location"] == "Removed"
