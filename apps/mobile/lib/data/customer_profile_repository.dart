@@ -97,6 +97,25 @@ class CustomerProfileRepository {
   /// Loads current user's profile.
   /// Returns null if the user has NOT completed onboarding yet,
   /// so that the onboarding role-selection screen is guaranteed to show.
+  Future<void> _refreshRemote(String uid, SharedPreferences prefs) async {
+    try {
+      final value = await _request('GET');
+      if (value is Map<String, dynamic>) {
+        final remote = CustomerProfile.fromJson(value);
+        _cachedProfiles[uid] = remote;
+        await prefs.setString('$_prefProfilePrefix$uid', jsonEncode(remote.toJson()));
+        await prefs.setBool('$_prefOnboardingPrefix$uid', true);
+      } else if (value == null) {
+        // Profile was removed on the server: onboarding opens next launch.
+        _cachedProfiles.remove(uid);
+        await prefs.remove('$_prefProfilePrefix$uid');
+        await prefs.setBool('$_prefOnboardingPrefix$uid', false);
+      }
+    } catch (e) {
+      debugPrint('Background profile refresh note: $e');
+    }
+  }
+
   Future<CustomerProfile?> loadMine({String? userUid}) async {
     final uid = userUid ?? FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) return null;
@@ -113,6 +132,15 @@ class CustomerProfileRepository {
       } catch (e) {
         debugPrint('Error decoding local profile: $e');
       }
+    }
+
+    // Fast open: a returning customer with a saved profile goes straight to
+    // Home. The server copy refreshes in the background and is used on the
+    // next launch, so a slow or missing network never blocks app start.
+    final cached = _cachedProfiles[uid];
+    if (isDone && cached != null) {
+      unawaited(_refreshRemote(uid, prefs));
+      return cached;
     }
 
     // 2. Try fetching from remote backend API if possible
