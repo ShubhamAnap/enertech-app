@@ -18,6 +18,13 @@ String formatProductPrice({
   ).format(amount);
 }
 
+String stockLabel(String status) => switch (status) {
+  'instock' => 'In stock',
+  'outofstock' => 'Currently unavailable',
+  'onbackorder' => 'Available on backorder',
+  _ => '',
+};
+
 String formatProductDescription(String description) {
   final text = _plainText(description).trim();
   if (text.isEmpty) return text;

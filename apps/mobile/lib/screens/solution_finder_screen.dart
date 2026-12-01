@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/friendly_errors.dart';
 import '../data/app_content_repository.dart';
 import '../data/customer_requests_repository.dart';
 import '../theme/app_theme.dart';
@@ -154,7 +155,10 @@ class _SolutionFinderScreenState extends State<SolutionFinderScreen> {
     } catch (error) {
       setState(
         () =>
-            _submitError = error.toString().replaceFirst('HttpException: ', ''),
+            _submitError = friendlyError(
+              error,
+              fallback: 'Your enquiry could not be sent. Please try again.',
+            ),
       );
     } finally {
       if (mounted) setState(() => _submitting = false);

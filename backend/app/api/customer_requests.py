@@ -1,15 +1,16 @@
+import re
 from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
-from sqlalchemy import String, cast, func, or_, select
+from sqlalchemy import String, case, cast, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.media import MediaAssetPublic, detect_media_payload, upload_media_bytes_to_storage
 from app.core.auth import AdminIdentity, Identity, get_current_identity, require_admin_roles
 from app.db.session import get_session
 from app.models import AdminAccount, AuditEvent, CustomerRequest, ContactInquiry, CustomerProfile
-from app.schemas.cms import CustomerRequestAdmin, CustomerRequestPublic, CustomerRequestUpdate, QuoteRequestWrite, ServiceRequestWrite, WarrantyRequestWrite, AmcRequestWrite, ContactInquiryCreate, ContactInquiryAdmin, ContactInquiryUpdate
+from app.schemas.cms import CustomerRequestAdmin, CustomerRequestPublic, CustomerRequestUpdate, QuoteRequestWrite, ServiceRequestWrite, WarrantyRequestWrite, AmcRequestWrite, ContactInquiryCreate, ContactInquiryAdmin, ContactInquiryUpdate, RequestQueueKindCount, RequestQueuePublic
 
 router = APIRouter(tags=["customer requests"])
 ADMIN_ROLES = ("content_editor", "admin", "super_admin")
@@ -198,7 +199,7 @@ def admin_requests(
     if status_filter:
         query = query.where(CustomerRequest.status == status_filter)
     if q and q.strip():
-        term = f"%{q.strip()}%"
+        term = f"%{_reference_search_term(q)}%"
         query = query.where(or_(
             CustomerRequest.customer_email.ilike(term),
             CustomerRequest.customer_uid.ilike(term),
@@ -252,7 +253,86 @@ def update_request(
     ))
     session.commit()
     session.refresh(record)
-    return _to_admin(record)
+    profile = session.scalar(select(CustomerProfile).where(CustomerProfile.firebase_uid == record.customer_uid))
+    return _to_admin(record, profile)
+
+
+OPEN_EXCLUDED_STATUSES = ("resolved", "closed")
+OPEN_INQUIRY_STATUSES = ("new", "in_progress", "waiting_for_customer")
+OVERDUE_AFTER = timedelta(hours=48)
+
+
+def _reference_search_term(value: str) -> str:
+    """Accept app/CMS references such as `SR-1A2B3C4D` as an ID search."""
+    text = value.strip()
+    match = re.fullmatch(r"(?i)(?:sr|qt|wr|amc)-([0-9a-f]{4,32})", text)
+    return match.group(1).lower() if match else text
+
+
+@router.get("/admin/requests/queue", response_model=RequestQueuePublic)
+def request_queue(
+    limit: int = Query(default=8, ge=1, le=25),
+    session: Session = Depends(get_session),
+    _admin: AdminIdentity = Depends(require_admin_roles(*REQUEST_ROLES)),
+) -> RequestQueuePublic:
+    """Action-oriented counts and the oldest open requests needing attention."""
+    now = datetime.now(timezone.utc)
+    overdue_before = now - OVERDUE_AFTER
+    open_filter = CustomerRequest.status.not_in(OPEN_EXCLUDED_STATUSES)
+    by_kind: dict[str, RequestQueueKindCount] = {
+        kind: RequestQueueKindCount() for kind in ("service", "quote", "warranty", "amc")
+    }
+    rows = session.execute(
+        select(
+            CustomerRequest.kind,
+            func.count(),
+            func.sum(case((CustomerRequest.assigned_to.is_(None), 1), else_=0)),
+            func.sum(case((CustomerRequest.created_at < overdue_before, 1), else_=0)),
+            func.sum(case((CustomerRequest.status == "waiting_for_customer", 1), else_=0)),
+            func.sum(case((CustomerRequest.status == "submitted", 1), else_=0)),
+        )
+        .where(open_filter)
+        .group_by(CustomerRequest.kind)
+    )
+    for kind, open_count, unassigned, overdue, waiting, new in rows:
+        by_kind[kind] = RequestQueueKindCount(
+            open=int(open_count or 0), unassigned=int(unassigned or 0), overdue=int(overdue or 0),
+            waiting_for_customer=int(waiting or 0), new=int(new or 0),
+        )
+    attention = list(session.scalars(
+        select(CustomerRequest)
+        .where(open_filter, CustomerRequest.status != "waiting_for_customer")
+        .where(or_(CustomerRequest.assigned_to.is_(None), CustomerRequest.created_at < overdue_before))
+        .order_by(CustomerRequest.created_at.asc(), CustomerRequest.id.asc())
+        .limit(limit)
+    ))
+    profiles = {
+        profile.firebase_uid: profile
+        for profile in session.scalars(select(CustomerProfile).where(
+            CustomerProfile.firebase_uid.in_({record.customer_uid for record in attention}),
+        ))
+    } if attention else {}
+    open_inquiries = session.scalar(
+        select(func.count()).select_from(ContactInquiry).where(ContactInquiry.status.in_(OPEN_INQUIRY_STATUSES))
+    ) or 0
+    new_inquiries = session.scalar(
+        select(func.count()).select_from(ContactInquiry).where(ContactInquiry.status == "new")
+    ) or 0
+    totals = RequestQueueKindCount(
+        open=sum(item.open for item in by_kind.values()),
+        unassigned=sum(item.unassigned for item in by_kind.values()),
+        overdue=sum(item.overdue for item in by_kind.values()),
+        waiting_for_customer=sum(item.waiting_for_customer for item in by_kind.values()),
+        new=sum(item.new for item in by_kind.values()),
+    )
+    return RequestQueuePublic(
+        totals=totals,
+        by_kind=by_kind,
+        open_contact_inquiries=int(open_inquiries),
+        new_contact_inquiries=int(new_inquiries),
+        overdue_after_hours=int(OVERDUE_AFTER.total_seconds() // 3600),
+        attention=[_to_admin(record, profiles.get(record.customer_uid)) for record in attention],
+    )
 
 
 @router.post("/requests/contact-inquiry", status_code=status.HTTP_201_CREATED, response_model=dict[str, object])

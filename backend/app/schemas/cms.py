@@ -491,6 +491,23 @@ class CustomerRequestUpdate(BaseModel):
     resolution_note: str | None = Field(default=None, max_length=2000)
 
 
+class RequestQueueKindCount(BaseModel):
+    open: int = 0
+    new: int = 0
+    unassigned: int = 0
+    overdue: int = 0
+    waiting_for_customer: int = 0
+
+
+class RequestQueuePublic(BaseModel):
+    totals: RequestQueueKindCount
+    by_kind: dict[str, RequestQueueKindCount]
+    open_contact_inquiries: int
+    new_contact_inquiries: int
+    overdue_after_hours: int
+    attention: list[CustomerRequestAdmin]
+
+
 class KnowledgeWrite(BaseModel):
     slug: str = Field(min_length=2, max_length=180, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
     title: str = Field(min_length=2, max_length=220)

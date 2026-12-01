@@ -114,7 +114,7 @@ void main() {
     expect(find.text('Primary collection brochure'), findsOneWidget);
   });
 
-  testWidgets('ProductsScreen displays Brochure PDF badge without Compare button', (
+  testWidgets('ProductsScreen displays Brochure badge without Compare button', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -130,7 +130,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('100 KVA Industrial UPS'), findsOneWidget);
     expect(find.text('10KVA Stabilizer'), findsOneWidget);
-    expect(find.text('Brochure PDF'), findsOneWidget);
+    expect(find.text('Brochure'), findsOneWidget);
     expect(find.textContaining('compare'), findsNothing);
   });
 

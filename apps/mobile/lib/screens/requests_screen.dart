@@ -1,9 +1,9 @@
-import 'dart:io';
-
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/customer_requests_repository.dart';
+import '../data/friendly_errors.dart';
+import '../data/request_display.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_components.dart';
 import 'solution_finder_screen.dart';
@@ -126,9 +126,10 @@ class _RequestsScreenState extends State<RequestsScreen> {
               return EmptyState(
                 icon: Icons.wifi_off_rounded,
                 title: 'Requests unavailable',
-                message: snapshot.error is HttpException
-                    ? (snapshot.error as HttpException).message
-                    : 'Could not load your requests. Check your connection and try again.',
+                message: friendlyError(
+                  snapshot.error,
+                  fallback: 'Could not load your requests. Please try again.',
+                ),
                 actionLabel: 'Retry',
                 onAction: _reload,
               );
@@ -153,119 +154,12 @@ class _RequestsScreenState extends State<RequestsScreen> {
               children: [
                 for (final request in rows)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(15),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    switch (request.kind) {
-                                      'service' => 'Service request',
-                                      'warranty' => 'Warranty registration',
-                                      'amc' => 'AMC request',
-                                      _ => 'Quote enquiry',
-                                    },
-                                    style: const TextStyle(
-                                      color: AppColors.ink,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 9,
-                                    vertical: 5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFEAF3FA),
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  child: Text(
-                                    _status(request.status),
-                                    style: const TextStyle(
-                                      color: AppColors.blue,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              _summary(request),
-                              style: const TextStyle(
-                                color: AppColors.muted,
-                                fontSize: 12,
-                              ),
-                            ),
-                            if (_attachments(request).isNotEmpty) ...[
-                              const SizedBox(height: 10),
-                              SizedBox(
-                                height: 58,
-                                child: ListView.separated(
-                                  scrollDirection: Axis.horizontal,
-                                  itemCount: _attachments(request).length,
-                                  separatorBuilder: (_, _) =>
-                                      const SizedBox(width: 8),
-                                  itemBuilder: (_, idx) {
-                                    final url = _attachments(request)[idx];
-                                    return GestureDetector(
-                                      onTap: () => _openPhotoPreview(url),
-                                      child: ClipRRect(
-                                        borderRadius: BorderRadius.circular(8),
-                                        child: Image.network(
-                                          url,
-                                          width: 58,
-                                          height: 58,
-                                          fit: BoxFit.cover,
-                                          errorBuilder: (_, _, _) => Container(
-                                            width: 58,
-                                            height: 58,
-                                            color: const Color(0xFFF2F6FA),
-                                            child: const Icon(
-                                              Icons
-                                                  .image_not_supported_outlined,
-                                              size: 20,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ),
-                            ],
-                            if (request.resolutionNote?.isNotEmpty == true) ...[
-                              const SizedBox(height: 8),
-                              Text(
-                                request.resolutionNote!,
-                                style: const TextStyle(
-                                  color: AppColors.ink,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
-                            const SizedBox(height: 8),
-                            Text(
-                              request.createdAt
-                                  .toLocal()
-                                  .toString()
-                                  .split('.')
-                                  .first,
-                              style: const TextStyle(
-                                color: AppColors.muted,
-                                fontSize: 10,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: _RequestCard(
+                      request: request,
+                      summary: _summary(request),
+                      attachments: _attachments(request),
+                      onOpenPhoto: _openPhotoPreview,
                     ),
                   ),
               ],
@@ -288,18 +182,9 @@ class _RequestsScreenState extends State<RequestsScreen> {
           .where((url) => url.startsWith('https://'))
           .toList(growable: false);
 
-  String _status(String value) => value
-      .replaceAll('_', ' ')
-      .split(' ')
-      .map(
-        (word) => word.isEmpty
-            ? word
-            : '${word[0].toUpperCase()}${word.substring(1)}',
-      )
-      .join(' ');
   String _summary(CustomerRequestRecord request) => switch (request.kind) {
     'service' =>
-      '${request.payload['product_model'] ?? 'Equipment'} · ${request.payload['problem_category'] ?? 'Issue'}',
+      '${request.payload['product_model'] ?? 'Equipment'} · ${problemCategoryLabel(request.payload['problem_category'])}',
     'warranty' =>
       '${request.payload['product_type'] ?? 'Product'} · ${request.payload['product_model'] ?? 'Model not provided'} · Serial ${request.payload['serial_number'] ?? '—'} · Purchased ${request.payload['purchase_date'] ?? '—'}',
     'amc' =>
@@ -307,4 +192,200 @@ class _RequestsScreenState extends State<RequestsScreen> {
     _ =>
       '${request.payload['application'] ?? 'Application'} · Qty ${request.payload['quantity'] ?? 1}',
   };
+}
+
+class _RequestCard extends StatelessWidget {
+  const _RequestCard({
+    required this.request,
+    required this.summary,
+    required this.attachments,
+    required this.onOpenPhoto,
+  });
+
+  final CustomerRequestRecord request;
+  final String summary;
+  final List<String> attachments;
+  final ValueChanged<String> onOpenPhoto;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = requestStatusStyle(request.status);
+    final reference = requestReference(request.kind, request.id);
+    final nextStep = requestNextStep(request.kind, request.status);
+    final needsAction = request.status == 'waiting_for_customer';
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 15, 16, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEFF6FC),
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Icon(
+                    requestKindIcon(request.kind),
+                    color: AppColors.blue,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        requestKindLabel(request.kind),
+                        style: const TextStyle(
+                          color: AppColors.ink,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      SelectableText(
+                        reference,
+                        style: const TextStyle(
+                          color: AppColors.muted,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: .3,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Semantics(
+                  label: 'Status: ${status.label}',
+                  excludeSemantics: true,
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(8, 5, 10, 5),
+                    decoration: BoxDecoration(
+                      color: status.background,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: status.foreground.withValues(alpha: .18),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(status.icon, size: 14, color: status.foreground),
+                        const SizedBox(width: 4),
+                        Text(
+                          status.label,
+                          style: TextStyle(
+                            color: status.foreground,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              summary,
+              style: const TextStyle(
+                color: AppColors.ink,
+                fontSize: 13,
+                height: 1.4,
+              ),
+            ),
+            if (nextStep.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                nextStep,
+                style: TextStyle(
+                  color: needsAction ? status.foreground : AppColors.muted,
+                  fontSize: 12,
+                  height: 1.4,
+                  fontWeight: needsAction ? FontWeight.w600 : FontWeight.w400,
+                ),
+              ),
+            ],
+            if (request.resolutionNote?.isNotEmpty == true) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF7F9FC),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Note from EnerTech',
+                      style: TextStyle(
+                        color: AppColors.muted,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      request.resolutionNote!,
+                      style: const TextStyle(
+                        color: AppColors.ink,
+                        fontSize: 13,
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                const Icon(
+                  Icons.event_outlined,
+                  size: 14,
+                  color: AppColors.muted,
+                ),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    formatRequestDate(request.createdAt),
+                    style: const TextStyle(
+                      color: AppColors.muted,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+                if (attachments.isNotEmpty)
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    onPressed: () => onOpenPhoto(attachments.first),
+                    icon: const Icon(Icons.photo_outlined, size: 16),
+                    label: Text(
+                      attachments.length == 1
+                          ? '1 photo'
+                          : '${attachments.length} photos',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

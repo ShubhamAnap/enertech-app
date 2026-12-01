@@ -1380,3 +1380,57 @@ def test_delete_account_wipes_pii_deletes_firebase_and_preserves_anonymized_hist
         assert warranty_req.payload["customer_name"] == "Deleted Customer"
         assert warranty_req.payload["mobile_number"] == "Removed"
         assert warranty_req.payload["location"] == "Removed"
+
+
+def test_request_queue_counts_open_unassigned_and_overdue_work(client: TestClient) -> None:
+    from datetime import timedelta
+
+    admin = Identity("queue-admin", "admin@example.test", "Admin", {"email_verified": True})
+    app.dependency_overrides[get_current_identity] = lambda: admin
+    old = datetime.now(timezone.utc) - timedelta(days=3)
+    fresh = datetime.now(timezone.utc) - timedelta(minutes=10)
+    with Session(api_router.engine) as session:
+        session.add(AdminAccount(firebase_uid="queue-admin", role="admin", is_active=True))
+        session.add(CustomerProfile(
+            firebase_uid="queue-customer", customer_type="epc", name="Queue Customer",
+            mobile_number="+919876543210", email="queue@example.test", location="Pune",
+            company_name="Solar EPC", gst_number="27ABCDE1234F1Z5",
+        ))
+        session.add_all([
+            CustomerRequest(customer_uid="queue-customer", customer_email="queue@example.test", kind="service", status="submitted", payload={}, created_at=old, updated_at=old),
+            CustomerRequest(customer_uid="queue-customer", customer_email="queue@example.test", kind="service", status="assigned", assigned_to="queue-admin", payload={}, created_at=fresh, updated_at=fresh),
+            CustomerRequest(customer_uid="queue-customer", customer_email="queue@example.test", kind="quote", status="waiting_for_customer", payload={}, created_at=fresh, updated_at=fresh),
+            CustomerRequest(customer_uid="queue-customer", customer_email="queue@example.test", kind="quote", status="closed", payload={}, created_at=old, updated_at=old),
+        ])
+        session.add(ContactInquiry(name="A", email="a@example.test", phone="123", message="Hello there", status="new"))
+        session.commit()
+
+    response = client.get("/api/v1/admin/requests/queue")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["totals"]["open"] == 3
+    assert body["totals"]["unassigned"] == 2
+    assert body["totals"]["overdue"] == 1
+    assert body["totals"]["waiting_for_customer"] == 1
+    assert body["by_kind"]["service"]["open"] == 2
+    assert body["by_kind"]["warranty"]["open"] == 0
+    assert body["open_contact_inquiries"] == 1
+    # Oldest unassigned work first; waiting-for-customer items are not staff action.
+    assert [row["status"] for row in body["attention"]] == ["submitted"]
+    assert body["attention"][0]["customer_name"] == "Queue Customer"
+
+
+def test_admin_request_search_accepts_customer_reference(client: TestClient) -> None:
+    admin = Identity("ref-admin", "admin@example.test", "Admin", {"email_verified": True})
+    app.dependency_overrides[get_current_identity] = lambda: admin
+    with Session(api_router.engine) as session:
+        session.add(AdminAccount(firebase_uid="ref-admin", role="admin", is_active=True))
+        record = CustomerRequest(customer_uid="c", customer_email="c@example.test", kind="service", status="submitted", payload={})
+        other = CustomerRequest(customer_uid="d", customer_email="d@example.test", kind="service", status="submitted", payload={})
+        session.add_all([record, other])
+        session.commit()
+        reference = "SR-" + record.id.hex[:8].upper()
+
+    response = client.get("/api/v1/admin/requests", params={"kind": "service", "q": reference})
+    assert response.status_code == 200
+    assert [row["customer_email"] for row in response.json()] == ["c@example.test"]

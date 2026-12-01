@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/friendly_errors.dart';
 import '../data/customer_requests_repository.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_components.dart';
@@ -151,7 +152,7 @@ class _ServiceRequestScreenState extends State<ServiceRequestScreen> {
       );
       if (mounted) Navigator.pop(context);
     } on HttpException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) setState(() => _error = friendlyServerMessage(error.message));
     } catch (_) {
       if (mounted) {
         setState(

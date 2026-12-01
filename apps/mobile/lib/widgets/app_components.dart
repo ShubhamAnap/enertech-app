@@ -67,14 +67,46 @@ class IntentCard extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(15),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(icon, size: 21, color: AppColors.blue),
+          Icon(icon, size: 22, color: AppColors.blue),
           const SizedBox(height: 10),
-          Text(title, style: const TextStyle(color: AppColors.ink, fontWeight: FontWeight.w700, fontSize: 13)),
+          Text(title, style: const TextStyle(color: AppColors.ink, fontWeight: FontWeight.w700, fontSize: 14)),
           const SizedBox(height: 3),
-          Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.muted, fontSize: 11)),
+          Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.muted, fontSize: 12, height: 1.35)),
         ]),
       ),
     ),
+  );
+}
+
+/// Compact technical specification chips, e.g. `10 kVA · Single phase · 120 V DC`.
+class SpecChips extends StatelessWidget {
+  const SpecChips({super.key, required this.values, this.large = false});
+  final List<String> values;
+  final bool large;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 6,
+    runSpacing: 6,
+    children: [
+      for (final value in values)
+        Container(
+          padding: EdgeInsets.symmetric(horizontal: large ? 10 : 8, vertical: large ? 5 : 3),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF1F6FB),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: const Color(0xFFD9E6F2)),
+          ),
+          child: Text(
+            value,
+            style: TextStyle(
+              color: const Color(0xFF174E7C),
+              fontSize: large ? 13 : 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+    ],
   );
 }
 

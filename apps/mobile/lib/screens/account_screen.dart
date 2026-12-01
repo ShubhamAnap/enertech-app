@@ -5,10 +5,12 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/friendly_errors.dart';
 import '../data/customer_auth_service.dart';
 import '../data/customer_profile_repository.dart';
 import '../data/push_notification_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_components.dart';
 import 'legal_page_screen.dart';
 
 class AccountScreen extends StatefulWidget {
@@ -157,7 +159,7 @@ class _AccountScreenState extends State<AccountScreen> {
                           if (dialogContext.mounted) {
                             setDialogState(() {
                               deleting = false;
-                              deleteError = error.message;
+                              deleteError = friendlyServerMessage(error.message);
                             });
                           }
                         } catch (_) {
@@ -426,7 +428,16 @@ class _AccountScreenState extends State<AccountScreen> {
   @override
   Widget build(BuildContext context) {
     if (!_configured) {
-      return const Center(child: Text('Firebase not configured.'));
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: EmptyState(
+            icon: Icons.cloud_off_rounded,
+            title: 'Account services unavailable',
+            message: 'Sign-in is temporarily unavailable. Please update the app or try again later.',
+          ),
+        ),
+      );
     }
 
     return StreamBuilder<User?>(

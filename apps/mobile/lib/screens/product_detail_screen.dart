@@ -46,6 +46,16 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       ),
       leading: const BackButton(),
     ),
+    bottomNavigationBar: _StickyActions(
+      onQuote: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => SolutionFinderScreen(initialProducts: widget.product.name),
+        ),
+      ),
+      onExpert: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const SolutionFinderScreen()),
+      ),
+    ),
     body: FutureBuilder<ProductDetails>(
       future: _detail,
       builder: (context, snapshot) {
@@ -180,12 +190,11 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
             ],
             const SizedBox(height: 17),
             Text(
-              widget.category.toUpperCase(),
+              widget.category,
               style: const TextStyle(
                 color: AppColors.muted,
-                letterSpacing: .7,
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
               ),
             ),
             const SizedBox(height: 6),
@@ -205,6 +214,46 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                 style: const TextStyle(color: AppColors.muted, fontSize: 13),
               ),
             ],
+            if ((product?.keySpecs ?? widget.product.keySpecs).chips.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              SpecChips(
+                values: (product?.keySpecs ?? widget.product.keySpecs).chips,
+                large: true,
+              ),
+            ],
+            if ((product?.priceMinor ?? widget.product.priceMinor) != null ||
+                (product?.stockStatus ?? widget.product.stockStatus) != 'unknown') ...[
+              const SizedBox(height: 14),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  if ((product?.priceMinor ?? widget.product.priceMinor) != null)
+                    Expanded(
+                      child: Text(
+                        _productPrice(product ?? widget.product),
+                        style: const TextStyle(
+                          color: AppColors.navy,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    )
+                  else
+                    const Spacer(),
+                  if ((product?.stockStatus ?? widget.product.stockStatus) != 'unknown')
+                    Text(
+                      stockLabel(product?.stockStatus ?? widget.product.stockStatus),
+                      style: TextStyle(
+                        color: (product?.stockStatus ?? widget.product.stockStatus) == 'instock'
+                            ? const Color(0xFF067647)
+                            : AppColors.muted,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                ],
+              ),
+            ],
             if ((product?.summary ?? widget.product.summary)?.isNotEmpty ==
                 true) ...[
               const SizedBox(height: 11),
@@ -221,33 +270,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
               const SizedBox(height: 8),
               _ProductDescription(
                 text: formatProductDescription(product!.description!),
-              ),
-            ],
-            if ((product?.priceMinor ?? widget.product.priceMinor) != null) ...[
-              const SizedBox(height: 12),
-              Text(
-                _productPrice(product ?? widget.product),
-                style: const TextStyle(
-                  color: AppColors.navy,
-                  fontSize: 21,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ],
-            if ((product?.stockStatus ?? widget.product.stockStatus) !=
-                'unknown') ...[
-              const SizedBox(height: 5),
-              Text(
-                _stockLabel(product?.stockStatus ?? widget.product.stockStatus),
-                style: TextStyle(
-                  color:
-                      (product?.stockStatus ?? widget.product.stockStatus) ==
-                          'instock'
-                      ? const Color(0xFF2D754A)
-                      : AppColors.muted,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
               ),
             ],
             const SizedBox(height: 22),
@@ -432,28 +454,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
             const NoticeCard(
               message: 'Product details are shown from the published catalogue. Confirm technical suitability with EnerTech before making a selection.',
             ),
-            const SizedBox(height: 20),
-            FilledButton.icon(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => SolutionFinderScreen(
-                    initialProducts: product?.name ?? widget.product.name,
-                  ),
-                ),
-              ),
-              icon: const Icon(Icons.request_quote_outlined),
-              label: const Text('Request a quotation'),
-            ),
-            const SizedBox(height: 9),
-            OutlinedButton.icon(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const SolutionFinderScreen(),
-                ),
-              ),
-              icon: const Icon(Icons.support_agent_rounded),
-              label: const Text('Ask an expert'),
-            ),
+            const SizedBox(height: 12),
           ],
         );
       },
@@ -470,13 +471,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       currencyCode: product.currencyCode,
     );
   }
-
-  String _stockLabel(String status) => switch (status) {
-    'instock' => 'In stock',
-    'outofstock' => 'Currently unavailable',
-    'onbackorder' => 'Available on backorder',
-    _ => '',
-  };
 }
 
 class _ProductDescription extends StatelessWidget {
@@ -540,5 +534,43 @@ class _ProductDescription extends StatelessWidget {
             ),
           ),
     ],
+  );
+}
+
+class _StickyActions extends StatelessWidget {
+  const _StickyActions({required this.onQuote, required this.onExpert});
+  final VoidCallback onQuote;
+  final VoidCallback onExpert;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Colors.white,
+    elevation: 8,
+    shadowColor: const Color(0x2216385F),
+    child: SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+        child: Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: onExpert,
+                icon: const Icon(Icons.support_agent_rounded, size: 19),
+                label: const Text('Ask an expert'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: onQuote,
+                icon: const Icon(Icons.request_quote_outlined, size: 19),
+                label: const Text('Request quote'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
   );
 }

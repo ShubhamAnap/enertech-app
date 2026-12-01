@@ -156,6 +156,7 @@ class CatalogueRepository {
     return ProductPageData(
       items: filtered.skip(offset).take(limit).toList(),
       total: filtered.length,
+      fromCache: true,
     );
   }
 

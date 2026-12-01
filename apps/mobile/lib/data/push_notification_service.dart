@@ -270,12 +270,12 @@ class PushNotificationService {
           icon: '@drawable/ic_notification',
         ),
       ),
-      payload: _validDestination(message.data['screen']),
+      payload: _validDestination(message.data['screen']?.toString()),
     );
   }
 
   void _handleMessageTap(RemoteMessage message) {
-    _notificationTaps.add(_validDestination(message.data['screen']));
+    _notificationTaps.add(_validDestination(message.data['screen']?.toString()));
   }
 
   String _validDestination(String? value) =>

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../data/friendly_errors.dart';
 import '../data/legal_repository.dart';
 import '../theme/app_theme.dart';
 
@@ -62,7 +63,10 @@ class _LegalPageScreenState extends State<LegalPageScreen> {
     } catch (error) {
       if (mounted) {
         setState(() {
-          _fallbackError = error.toString().replaceFirst('HttpException: ', '');
+          _fallbackError = friendlyError(
+            error,
+            fallback: 'This page could not load. Please try again.',
+          );
         });
       }
     }

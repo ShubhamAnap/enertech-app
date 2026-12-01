@@ -5,6 +5,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/friendly_errors.dart';
 import '../data/catalogue_repository.dart';
 import '../data/customer_profile_repository.dart';
 import '../data/customer_requests_repository.dart';
@@ -341,7 +342,7 @@ class _RequestFormState extends State<_RequestForm> {
       );
       if (mounted) Navigator.pop(context);
     } on HttpException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) setState(() => _error = friendlyServerMessage(error.message));
     } catch (_) {
       if (mounted) {
         setState(

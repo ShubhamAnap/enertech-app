@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/friendly_errors.dart';
 import '../data/customer_auth_service.dart';
 import '../data/customer_profile_repository.dart';
 import '../data/legal_repository.dart';
@@ -798,7 +799,7 @@ class _CustomerOnboardingPageState extends State<_CustomerOnboardingPage> {
       );
       widget.onSaved();
     } on HttpException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) setState(() => _error = friendlyServerMessage(error.message));
       if (error.message.contains('legal pages changed')) await _loadLegal();
     } catch (_) {
       if (mounted)

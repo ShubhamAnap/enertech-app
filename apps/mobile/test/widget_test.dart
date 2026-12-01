@@ -50,7 +50,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Power built for uptime'), findsOneWidget);
     expect(find.text('Select a service'), findsOneWidget);
-    expect(find.text('All units'), findsOneWidget);
+    expect(find.text('Report a problem'), findsOneWidget);
+    expect(find.text('Warranty & AMC'), findsOneWidget);
+    // Tab shortcuts duplicated by the bottom bar are no longer on Home.
+    expect(find.text('All units'), findsNothing);
     await tester.tap(find.text('Find an inverter'));
     expect(selectedTab, 1);
   });

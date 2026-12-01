@@ -135,6 +135,19 @@ class _AppShellState extends State<AppShell> {
       ),
       const AccountScreen(),
     ];
+    // Android Back on any tab other than Home returns to Home instead of
+    // closing the app. Back on Home exits as usual. Screens pushed on top of
+    // the shell (product detail, forms) keep their normal Back behaviour.
+    return PopScope(
+      canPop: _selectedIndex == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _selectedIndex != 0) setState(() => _selectedIndex = 0);
+      },
+      child: _shell(pages),
+    );
+  }
+
+  Widget _shell(List<Widget> pages) {
     return Scaffold(
       body: SafeArea(
         child: IndexedStack(index: _selectedIndex, children: pages),

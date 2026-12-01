@@ -1,3 +1,5 @@
+import 'product_specs.dart';
+
 class ProductSummary {
   const ProductSummary({
     required this.id,
@@ -15,6 +17,7 @@ class ProductSummary {
     this.stockQuantity,
     this.documents = const [],
     this.catalogPdfUrl,
+    this.keySpecs = const ProductKeySpecs(),
   });
 
   final String id;
@@ -32,6 +35,7 @@ class ProductSummary {
   final int? stockQuantity;
   final List<ProductDocument> documents;
   final String? catalogPdfUrl;
+  final ProductKeySpecs keySpecs;
 
   factory ProductSummary.fromJson(Map<String, dynamic> json) {
     final parsedCatalogPdf = json['catalog_pdf_url'] as String?;
@@ -62,6 +66,10 @@ class ProductSummary {
       stockQuantity: json['stock_quantity'] as int?,
       documents: resolvedDocs,
       catalogPdfUrl: parsedCatalogPdf ?? (resolvedDocs.isNotEmpty ? resolvedDocs.first.url : null),
+      keySpecs: ProductKeySpecs.parse(
+        (json['specifications'] as Map<String, dynamic>?) ?? const {},
+        name: json['name'] as String? ?? '',
+      ),
     );
   }
 }
@@ -83,6 +91,7 @@ class ProductDetails extends ProductSummary {
     super.stockQuantity,
     super.documents = const [],
     super.catalogPdfUrl,
+    super.keySpecs,
     this.description,
     this.applications = const [],
     this.features = const [],
@@ -123,6 +132,10 @@ class ProductDetails extends ProductSummary {
       stockQuantity: json['stock_quantity'] as int?,
       documents: resolvedDocs,
       catalogPdfUrl: parsedCatalogPdf ?? (resolvedDocs.isNotEmpty ? resolvedDocs.first.url : null),
+      keySpecs: ProductKeySpecs.parse(
+        (json['specifications'] as Map<String, dynamic>?) ?? const {},
+        name: json['name'] as String? ?? '',
+      ),
       description: json['description'] as String?,
       applications: (json['applications'] as List<dynamic>? ?? const [])
           .whereType<String>()
@@ -151,10 +164,17 @@ class ProductDocument {
 }
 
 class ProductPageData {
-  const ProductPageData({required this.items, required this.total});
+  const ProductPageData({
+    required this.items,
+    required this.total,
+    this.fromCache = false,
+  });
 
   final List<ProductSummary> items;
   final int total;
+
+  /// True when the network failed and these items came from the device cache.
+  final bool fromCache;
 
   factory ProductPageData.fromJson(Map<String, dynamic> json) {
     final rows = json['items'] as List<dynamic>? ?? const [];

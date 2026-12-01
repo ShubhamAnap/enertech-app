@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/friendly_errors.dart';
 import '../data/customer_profile_repository.dart';
 import '../data/customer_requests_repository.dart';
 import '../theme/app_theme.dart';
@@ -91,7 +92,7 @@ class _ContactInquiryScreenState extends State<ContactInquiryScreen> {
       );
       if (mounted) setState(() => _sent = true);
     } on HttpException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) setState(() => _error = friendlyServerMessage(error.message));
     } catch (_) {
       if (mounted)
         setState(
