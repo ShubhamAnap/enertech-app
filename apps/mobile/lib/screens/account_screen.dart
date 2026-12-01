@@ -30,6 +30,17 @@ class _AccountScreenState extends State<AccountScreen> {
   void initState() {
     super.initState();
     _loadNotificationPreference();
+    PushNotificationService.instance.settingChanges.addListener(
+      _loadNotificationPreference,
+    );
+  }
+
+  @override
+  void dispose() {
+    PushNotificationService.instance.settingChanges.removeListener(
+      _loadNotificationPreference,
+    );
+    super.dispose();
   }
 
   Future<void> _loadNotificationPreference() async {

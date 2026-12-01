@@ -32,12 +32,38 @@ class PushNotificationService {
 
   Stream<String> get notificationTaps => _notificationTaps.stream;
 
+  /// Bumped whenever notifications are switched on or off, so screens such
+  /// as Account can refresh their toggle.
+  final ValueNotifier<int> settingChanges = ValueNotifier<int>(0);
+
   Future<bool> get isEnabled async {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) return false;
     final preferences = await SharedPreferences.getInstance();
     if (!(preferences.getBool('$_enabledKeyPrefix$uid') ?? false)) return false;
     return isNotificationPermissionGranted;
+  }
+
+  static const _askedKeyPrefix = 'enertech_push_default_asked_';
+
+  /// True when this signed-in customer has never chosen a notification
+  /// setting, so the app should turn notifications on by default (asking for
+  /// Android's permission where required). A customer who switched them off
+  /// in Account is never asked again.
+  Future<bool> shouldEnableByDefault() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return false;
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return false;
+    final preferences = await SharedPreferences.getInstance();
+    if (preferences.getBool('$_askedKeyPrefix$uid') == true) return false;
+    return preferences.getBool('$_enabledKeyPrefix$uid') == null;
+  }
+
+  Future<void> markDefaultHandled() async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool('$_askedKeyPrefix$uid', true);
   }
 
   Future<bool> get isNotificationPermissionGranted async {
@@ -147,6 +173,7 @@ class PushNotificationService {
     try {
       await _messaging.register();
       await registered.future.timeout(const Duration(seconds: 20));
+      settingChanges.value++;
       return true;
     } catch (_) {
       await preferences.setBool(preferenceKey, false);
@@ -180,6 +207,7 @@ class PushNotificationService {
     if (uid != null) await preferences.setBool('$_enabledKeyPrefix$uid', false);
     await unregisterFromServer();
     await _messaging.unregister();
+    settingChanges.value++;
   }
 
   Future<void> unregisterFromServer() async {

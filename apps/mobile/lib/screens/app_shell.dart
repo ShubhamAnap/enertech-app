@@ -40,6 +40,52 @@ class _AppShellState extends State<AppShell> {
         .notificationTaps
         .listen(_openNotificationDestination);
     unawaited(PushNotificationService.instance.initializeForSignedInUser());
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => unawaited(_enableNotificationsByDefault()),
+    );
+  }
+
+  /// Notifications are on by default. Where Android already allows them
+  /// (Android 12 and older, or permission granted earlier) the device is
+  /// registered silently; otherwise a short explanation is shown once before
+  /// Android's own permission prompt.
+  Future<void> _enableNotificationsByDefault() async {
+    final service = PushNotificationService.instance;
+    try {
+      if (!await service.shouldEnableByDefault()) return;
+      if (!await service.isNotificationPermissionGranted) {
+        if (!mounted) return;
+        final accepted = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            icon: const Icon(Icons.notifications_active_outlined, size: 32),
+            title: const Text('Stay updated'),
+            content: const Text(
+              'Get instant updates on your service requests and quotations, '
+              'plus important announcements from EnerTech. You can turn this '
+              'off anytime in Account.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('Not now'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                child: const Text('Turn on'),
+              ),
+            ],
+          ),
+        );
+        await service.markDefaultHandled();
+        if (accepted != true) return;
+      } else {
+        await service.markDefaultHandled();
+      }
+      await service.enableNotifications();
+    } catch (error) {
+      debugPrint('Default notification setup note: $error');
+    }
   }
 
   void _openNotificationDestination(String destination) {
