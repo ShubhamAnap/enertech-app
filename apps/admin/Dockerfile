@@ -16,7 +16,7 @@ ARG NEXT_PUBLIC_FIREBASE_APP_ID
 ARG NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID
 ARG ALLOW_HTTP_TEST_API=false
 # Read by next.config.ts rewrites, which Next.js fixes at build time.
-ARG INTERNAL_API_URL=http://enertech-catalogue-api:8000
+ARG INTERNAL_API_URL=https://api.enertechups.cloud
 ENV INTERNAL_API_URL=$INTERNAL_API_URL
 
 ENV NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL \

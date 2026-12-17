@@ -16,7 +16,7 @@ const nextConfig: NextConfig = {
     },
   },
   async rewrites() {
-    const apiTarget = (process.env.INTERNAL_API_URL || "http://enertech-catalogue-api:8000").replace(/\/$/, "");
+    const apiTarget = (process.env.INTERNAL_API_URL || "https://api.enertechups.cloud").replace(/\/$/, "");
     return [
       {
         source: "/backend-api/:path*",

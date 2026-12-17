@@ -9,7 +9,7 @@ type LegalPage = {
 };
 
 export default async function PublicLegalPage({ documentKey }: { documentKey: "privacy_policy" | "terms" }) {
-  const api = (process.env.INTERNAL_API_URL || "http://enertech-catalogue-api:8000").replace(/\/$/, "");
+  const api = (process.env.INTERNAL_API_URL || "https://api.enertechups.cloud").replace(/\/$/, "");
   const response = await fetch(`${api}/api/v1/legal/${documentKey}`, { cache: "no-store" });
   if (response.status === 404) notFound();
   if (!response.ok) throw new Error("The legal page is temporarily unavailable.");

@@ -58,9 +58,9 @@ services:
         NEXT_PUBLIC_FIREBASE_APP_ID: ${NEXT_PUBLIC_FIREBASE_APP_ID:?set Firebase web app ID}
         NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID:?set Firebase sender ID}
         ALLOW_HTTP_TEST_API: ${ALLOW_HTTP_TEST_API:-false}
-        INTERNAL_API_URL: ${INTERNAL_API_URL:-http://enertech-catalogue-api:8000}
+        INTERNAL_API_URL: ${INTERNAL_API_URL:-https://api.enertechups.cloud}
     environment:
-      INTERNAL_API_URL: ${INTERNAL_API_URL:-http://enertech-catalogue-api:8000}
+      INTERNAL_API_URL: ${INTERNAL_API_URL:-https://api.enertechups.cloud}
     restart: unless-stopped
     # Start the CMS even when API readiness fails so the admin site remains
     # reachable for diagnosis and configuration. API-backed CMS actions still
